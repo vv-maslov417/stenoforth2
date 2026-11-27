@@ -499,7 +499,7 @@ VARIABLE CP-HI  VARIABLE CP-LO
   IF DROP EXIT THEN
   2DROP
   a u SFIND IF TO xt ELSE 2DROP 0 TO xt THEN
-  xt 0= IF S" gui-kit: ожидается число, имя переменной или слова" TYPE CR BYE THEN
+  xt 0= IF S" gui-kit: expected a number, a variable name or a word" TYPE CR BYE THEN
   xt EXECUTE
   DUP 1000000 > IF @ THEN
 ;
@@ -1041,7 +1041,7 @@ CREATE CBUFS 512 ALLOT
       DUP IF
         CATCH                       \ ошибка в обработчике не убивает приложение
         IF
-          CR ." gui-kit: обработчик id " EV-ID . ." завершился с кодом " . CR
+          CR ." gui-kit: handler id " EV-ID . ." exited with code " . CR
         THEN
       ELSE DROP THEN
     THEN
@@ -1050,7 +1050,7 @@ CREATE CBUFS 512 ALLOT
 ;
 : SHOW ( "name" -- )
   TOKEN SFIND
-  IF EXECUTE @ ELSE 2DROP S" gui-kit: форма не найдена" TYPE CR BYE THEN
+  IF EXECUTE @ ELSE 2DROP S" gui-kit: form not found" TYPE CR BYE THEN
   FORM !
   SW_SHOW FORM @ ShowWindow DROP
   FORM @ UpdateWindow DROP

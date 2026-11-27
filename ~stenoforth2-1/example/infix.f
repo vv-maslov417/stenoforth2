@@ -31,7 +31,7 @@ g2 F. CR                        \ 14.0
 g3 . CR                         \ -1
 : g4 | a$ b$ c$ | (fi ( a + b + c ) / 2 ) p$ (fi ( p - a ) * ( p - b ) * ( p - c ) * p ) ;
 1.5E 2.5E 3.0E g4 F. CR         \ 3.5 - квадрат площади по Герону
-\ --- �����᪨� ��䨪� (i ... ): AND OR XOR, 㭠�� NOT (������� ��� INVERT)
+\ --- логический инфикс (i ... ): AND OR XOR, 㭠рный NOT (��тится как INVERT)
 : l1 (i 1 AND 1 ) . ;   1 1 l1 CR
 : l2 (i 1 OR 0 ) . ;    1 0 l2 CR
 : l3 (i NOT 0 ) . ;     0 l3 CR

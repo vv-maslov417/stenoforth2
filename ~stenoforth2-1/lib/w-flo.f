@@ -116,7 +116,7 @@ m: fun \ | x^3/3 + x^2 + 3x - 2 - |
      IF   ip ymin I >f dx * ip xy
      ELSE drop THEN
   LOOP
-  CR ." интервал x от " xmin . ." до " xmax .
+  CR ." x interval from " xmin . ." to " xmax .
   CR ." ymin = " ymin . ." x = " xy . |f
 ;
 -2e 2e MinFun

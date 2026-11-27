@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>gps.f</title></head>
 <body style="margin:0;padding:0;background:#050505;">
-<pre style="margin:0;padding:16px;background:#050505;color:#d4d4d4;font-family:Consolas,'Cascadia Mono',monospace;font-size:14px;line-height:1.35;"><span style="color:#6A9955">\ генератор перестановок символов в строке без повторов</span>
-<span style="color:#FF8A80">:</span> <span style="color:#DCDCAA">cswapa</span> <span style="color:#6A9955">\ a1 a2 --</span>
+<pre style="margin:0;padding:16px;background:#050505;color:#d4d4d4;font-family:Consolas,'Cascadia Mono',monospace;font-size:14px;line-height:1.35;"><span style="color:#6A9955">\ генератор перестановок символов в строке без повторов
+</span>
+<span style="color:#FF8A80">:</span> <span style="color:#DCDCAA">cswapa</span> <span style="color:#6A9955">\ a1 a2 --
+</span>
   a| b=[p cl=[b dl=[a [b=dl [a=cl |a <span style="color:#9CDCFE">2\</span>
 <span style="color:#FF8A80">;</span>
-<span style="color:#FF8A80">:</span> <span style="color:#DCDCAA">cnotfinda</span> <span style="color:#6A9955">\ char a2 a1 -- t/f</span>
+<span style="color:#FF8A80">:</span> <span style="color:#DCDCAA">cnotfinda</span> <span style="color:#6A9955">\ char a2 a1 -- t/f
+</span>
   a| L4: <span style="color:#8FB578">0</span> a=[p?
      L1  J=  bl=[a <span style="color:#8FB578">4</span> bl=[p?
      L2  J=  ai
@@ -16,7 +19,8 @@
      L3: <span style="color:#8FB578">8</span> pa
   |a
 <span style="color:#FF8A80">;</span>
-<span style="color:#6A9955">\ 0 a2 a1 a u -- count a2 a1&#39; a u</span>
+<span style="color:#6A9955">\ 0 a2 a1 a u -- count a2 a1&#39; a u
+</span>
 <span style="color:#8FB578">1</span> <span style="color:#569CD6">value</span> notype
 <span style="color:#FF8A80">:</span> <span style="color:#DCDCAA">variants</span>
   <span style="color:#D7BA7D">2&gt;r</span> <span style="color:#D7BA7D">2dup</span> <span style="color:#D7BA7D">-</span> <span style="color:#8FB578">1</span> <span style="color:#D7BA7D">&lt;</span>
@@ -36,11 +40,13 @@
   <span style="color:#C586C0">repeat</span>
   <span style="color:#D7BA7D">drop</span> <span style="color:#D7BA7D">r&gt;</span> <span style="color:#D7BA7D">2r&gt;</span>
 <span style="color:#FF8A80">;</span>
-<span style="color:#FF8A80">:</span> <span style="color:#DCDCAA">VARIANTS</span> <span style="color:#6A9955">\ a u -- n</span>
+<span style="color:#FF8A80">:</span> <span style="color:#DCDCAA">VARIANTS</span> <span style="color:#6A9955">\ a u -- n
+</span>
     <span style="color:#D7BA7D">dup</span> <span style="color:#8FB578">0</span> <span style="color:#D7BA7D">=</span> <span style="color:#C586C0">if</span> <span style="color:#D7BA7D">2drop</span> <span style="color:#8FB578">0</span> <span style="color:#C586C0">exit</span> <span style="color:#C586C0">then</span>
     <span style="color:#D7BA7D">2dup</span> <span style="color:#D7BA7D">2&gt;r</span> <span style="color:#D7BA7D">over</span> <span style="color:#D7BA7D">+</span> <span style="color:#D7BA7D">swap</span> <span style="color:#8FB578">0</span> <span style="color:#D7BA7D">-rot</span> <span style="color:#D7BA7D">2r&gt;</span> variants <span style="color:#D7BA7D">2drop</span> <span style="color:#D7BA7D">2drop</span>
 <span style="color:#FF8A80">;</span>
-<span style="color:#6A9955">\ strings &quot;ccccc&quot; &quot; cc cc &quot;</span>
+<span style="color:#6A9955">\ strings &quot;ccccc&quot; &quot; cc cc &quot;
+</span>
 <span style="color:#FF8A80">rec:</span> &#39;&quot;&#39; <span style="color:#8FB578">0</span> spos?
 <span style="color:#FF8A80">gen:</span> &#39;&quot;&#39; u <span style="color:#D7BA7D">1-</span> spos? u <span style="color:#8FB578">2</span> <span style="color:#D7BA7D">&gt;</span> <span style="color:#D7BA7D">and</span>
      <span style="color:#C586C0">if</span>   a <span style="color:#D7BA7D">1+</span> u <span style="color:#D7BA7D">2-</span>
@@ -49,11 +55,15 @@
 <span style="color:#FF8A80">;</span>
 
 
-<span style="color:#6A9955">\EOF</span>
-<span style="color:#6A9955">\ 0 to notype</span>
-<span style="color:#6A9955">\ s&quot; 1111444466666666&quot; 2DUP VARIANTS .( variants: ) . type cr cr</span>
+<span style="color:#6A9955">\EOF
+</span>
+<span style="color:#6A9955">\ 0 to notype
+</span>
+<span style="color:#6A9955">\ s&quot; 1111444466666666&quot; 2DUP VARIANTS .( variants: ) . type cr cr
+</span>
 
-<span style="color:#6A9955">\ : t1 s&quot; 11114444666666&quot; VARIANTS drop ; seet t1</span>
+<span style="color:#6A9955">\ : t1 s&quot; 11114444666666&quot; VARIANTS drop ; seet t1
+</span>
 
 <span style="color:#569CD6">&quot;</span> <span style="color:#8FB578">123</span> <span style="color:#8FB578">456</span> <span style="color:#8FB578">789</span> &#39;0&#39; <span style="color:#569CD6">&quot;</span>
 </pre>

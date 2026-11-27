@@ -156,7 +156,7 @@ CREATE i-fnum 32 ALLOT
 \ F> и F<= в этой системе падают, поэтому строгие неравенства
 \ выражаются через F< с обратным порядком операндов
 : i-fname ( -- a u )
-  ilen @ 3 = ABORT" (fi : MOD не поддерживается для плавучки"
+  ilen @ 3 = ABORT" (fi : MOD is not supported for floats"
   ilen @ 2 = IF
     itok @ C@ [CHAR] < = IF S" FSWAP F< 0=" EXIT THEN
     itok @ C@ [CHAR] > = IF S" F< 0=" EXIT THEN
@@ -174,7 +174,7 @@ CREATE i-fnum 32 ALLOT
     DROP S" ?"
   ENDCASE ;
 \ --- инфиксный блок -----------------------------------------------------
-: i-not? ( -- f )  \ ⮪�� = ᫮�� NOT
+: i-not? ( -- f )  \ токен = слово NOT
   ilen @ 3 = itok @ C@ [CHAR] N = AND itok @ 1+ C@ [CHAR] O = AND itok @ 2 + C@ [CHAR] T = AND ;
 
 : i-loop ( -- )
