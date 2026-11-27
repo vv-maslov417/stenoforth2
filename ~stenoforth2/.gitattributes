@@ -1,4 +1,0 @@
-# Auto detect text files and perform LF normalization
-* text=auto eol=crlf
-*.f   text eol=crlf
-*.spf text eol=crlf
