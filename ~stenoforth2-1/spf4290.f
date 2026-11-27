@@ -14,7 +14,8 @@ REQUIRE CASE         lib\ext\case.f                      \ конструкци�
  REQUIRE VOCS          ~pinka\spf\vocs.f
  REQUIRE STORAGE-ID    ~pinka\spf\storage.f
 
-REQUIRE {              lib\ext\locals.f                      \ динамические локальные переменные SPF
+REQUIRE {              lib\ext\locals.f                      \ динамические локальные переменные SPF  
+                                                             \ файл locаls.f в ..\spf429\lib\ext\locals.f заменить на файл locals.f из этого репозитория 
 REQUIRE NUMBER?        ~mak\lib\fpcnum.f                     \ преобразование строк в числа
 REQUIRE LIKE           ~pinka\lib\like.f                     \ выделение по маске
 REQUIRE $!             ~mak\place.f                          \ утилиты для многопроходной компиляции
