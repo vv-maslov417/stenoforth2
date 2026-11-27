@@ -123,8 +123,8 @@ USER uBSp  0 uBSp !
   uLocalsCnt @ SWAP - CELLS CELL+ uAddDepth @ +
 ;
 
-\ База кадра для локальных слов name( ... ): внутри тела локальные
-\ переменные адресуются от uLocBase, а не от ESP (вызов сдвигает ESP).
+\ Р‘Р°Р·Р° РєР°РґСЂР° РґР»СЏ Р»РѕРєР°Р»СЊРЅС‹С… СЃР»РѕРІ name( ... ): РІРЅСѓС‚СЂРё С‚РµР»Р° Р»РѕРєР°Р»СЊРЅС‹Рµ
+\ РїРµСЂРµРјРµРЅРЅС‹Рµ Р°РґСЂРµСЃСѓСЋС‚СЃСЏ РѕС‚ uLocBase, Р° РЅРµ РѕС‚ ESP (РІС‹Р·РѕРІ СЃРґРІРёРіР°РµС‚ ESP).
 : LocalOffs0 ( n -- offs ) uLocalsCnt @ SWAP - CELLS CELL+ ;
 : (BaseTop) ( -- a ) uBSp @ 1- CELLS uBStack + @ ;
 : (L@)    ( off -- x )    (BaseTop) + @ ;
