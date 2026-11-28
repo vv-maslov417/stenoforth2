@@ -75,7 +75,7 @@ BYE
 3. Исполнить файл compile.bat из папки \spf429\src
 
 4. Увеличить размер образа форт-системы, исполнив из ком. строки команду:
-   spf4.exe  IMAGE-SIZE 64 * 1024 * + TO IMAGE-SIZE S" spf4p.exe" SAVE BYE
+   spf4.exe IMAGE-SIZE 256 1024 * 1024 * + TO IMAGE-SIZE S" spf4p.exe" SAVE BYE
 
 5. Оттранслировать этот файл(Spf4290.f) c помощью spf4p.exe из папки \spf429
 
