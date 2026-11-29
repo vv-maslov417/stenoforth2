@@ -54,11 +54,15 @@ REQUIRE QUIT-APP       ~stenoforth2-1\example\gui-kit.f      \ GUI-компон�
 REQUIRE (i             ~stenoforth2-1\lib\infix.f            \ инфиксные выражения                                                                   
 REQUIRE CTX-STORES     ~stenoforth2-1\example\ctx.f          \ общий контекст для группы глобальных слов +:                                          
 
+REQUIRE LF+      ~stenoforth2-1\lib\L-flo.f            \ L-имена для плавающей точки (80 бит)
+
 S" F:\spf429-min\devel\~stenoforth2-1\bin\spf486.exe" SAVE
 
 BYE
+
 Порядок получения расширенной форт-системы spf486.exe:
-Оттранслировать этот файл(Spf4290.f) c помощью spf4p.exe из папки spf429-min
+
+Оттранслировать этот файл _build-spf486.f c помощью spf4p.exe из папки spf429-min
 
 
    

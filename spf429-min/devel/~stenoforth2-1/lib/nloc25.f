@@ -39,6 +39,8 @@ m: usn@ [ 0x878B W, udhere , ] ;
 m: adr@ [ 0xC78B W, udhere 0xC081 W, , ] ;  \ mov eax edi  add eax udhere
 m: fldq [ 0x87DD W, udhere , ] ;   \ fld qword [edi+udhere]
 m: fstpq [ 0x9FDD W, udhere , ] ;  \ fstp qword [edi+udhere]
+m: fldt [ 0xAFDB W, udhere , ] ;   \ fld tbyte [edi+udhere]
+m: fstpt [ 0xBFDB W, udhere , ] ;  \ fstp tbyte [edi+udhere]
 
 \ обращение к значению типа 13 компилируется прямо в месте использования:
 \ ячейка лежит в области задачи, поэтому достаточно одной команды со смещением,
@@ -85,8 +87,8 @@ m: fstpq [ 0x9FDD W, udhere , ] ;  \ fstp qword [edi+udhere]
 : ?lmem ( u -- )
   ?lh DUP lhere @ + 8 + alvoc lenlvoc + > ABORT" lvoc overflow: too many local names"
   DROP
-  ldhere 2 CELLS + ldate lenldate + > ABORT" ldate overflow: too many local variables"
-  udhere 2 CELLS + udend > ABORT" udata overflow: too many multithreaded local variables" ;
+  ldhere 3 CELLS + ldate lenldate + > ABORT" ldate overflow: too many local variables"
+  udhere 3 CELLS + udend > ABORT" udata overflow: too many multithreaded local variables" ;
 
 \ c-addr u -- \ запись хранит адрес из lxt: код локального слова
 \ или хранилище локальной переменной
@@ -271,7 +273,7 @@ USER st-wr  0 st-wr !
   '$' { a u s } nf1-exit 1-  ldhere ALIGNED DUP TO ldhere lxt !
   headl  0x40 axtloc @ 4 + C!
   ldhere LIT, ` F!                          \ запись при инициализации: встроенное двойное
-  ldhere 2 CELLS + TO ldhere ;
+  ldhere 3 CELLS + TO ldhere ;
 
 \ переменные многопоточные
 : NOTFOUND ( a u --  ) \ значение в области задачи   "name_"
@@ -279,11 +281,11 @@ USER st-wr  0 st-wr !
   ` usn! ` DROP                       \ запись при инициализации, та же, что у "in name_"
   udhere 1 CELLS + TO udhere ;
 : NOTFOUND ( a u --  ) \ fvalue  "name;"  64-битное число с плавающей точкой в области задачи (fld/fstp qword)
-  ';' { a u s } nf1-exit 1-  ` fstpq
+  ';' { a u s } nf1-exit 1-  ` fstpt
   body> lxt ! headl
-  ` fldq RET, DP @ TO wxt               \ вход по чтению
-  ` fstpq RET,                          \ вход по записи
-  udhere 2 CELLS + TO udhere
+  ` fldt RET, DP @ TO wxt               \ вход по чтению
+  ` fstpt RET,                          \ вход по записи
+  udhere 3 CELLS + TO udhere
   <body wdelta, ;
 : NOTFOUND ( a u --  ) \ 2value в области задачи   "name!m"  64-битное фиксированное, две ячейки
   '!m' { a u s } nf2-exit 2-  udhere lxt !  headl  0x40 axtloc @ 4 + C!

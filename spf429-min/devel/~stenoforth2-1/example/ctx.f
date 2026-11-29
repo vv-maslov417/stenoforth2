@@ -27,6 +27,7 @@
 \ сохраняет их для следующих слов группы. Они читают глобальный указатель
 \ текущего контекста, поэтому работают в любом слове группы.
 
+[UNDEFINED] CTX-PTR [IF]
 VARIABLE CTX-PTR 0 CTX-PTR !
 
 : CTX@ ( -- addr ) CTX-PTR @ ;
@@ -132,6 +133,9 @@ VARIABLE CTX-N# 0 CTX-N# !
   CTX-FIELD# @ LIT, ['] CTX-NEW _COMPILE,
   CTX-STORES
 ; IMMEDIATE
+[ELSE]
+   .( ctx.f: names are already in the image, skipped ) CR
+[THEN]
 
 \eof
 \ \ ===================== примеры =====================
