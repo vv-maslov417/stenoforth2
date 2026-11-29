@@ -1,0 +1,95 @@
+=== start 29.11.2026 14:10:42,18 arg=[F:\spf429\devel\~stenoforth2-1\bin\..\spf4290.f] mode=[console] ===
+=== build: spf4290.f === 
+SP-FORTH - ANS FORTH 94 for Win9x/Me/NT/2k/XP/Vista/7/10/11
+Open source project at https://github.com/rufig/spf
+Russian FIG at http://www.forth.org.ru ; Started by A.Cherezov
+Version 4.29 Build 003 at 17.Sep.2024
+
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\assm\mem-tmpl.f)
+ Ok
+ Ok
+ Ok
+: isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\nloc25.f)
+ Ok
+ Ok
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\staxy4.f)
+NOTFOUND isn't unique (F:\spf429\devel/~stenoforth2-1\lib\staxy4.f)
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+ Ok ( [20].. 279274903 279274903 279274903 279274903 279274903 )
+=== exit=0 === 
+=== spf486.exe 676352 bytes, 29.11.2026 14:10 === 

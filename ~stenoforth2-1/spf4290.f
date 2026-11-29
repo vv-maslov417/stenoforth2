@@ -14,8 +14,7 @@ REQUIRE CASE         lib\ext\case.f                      \ конструкци�
  REQUIRE VOCS          ~pinka\spf\vocs.f
  REQUIRE STORAGE-ID    ~pinka\spf\storage.f
 
-REQUIRE {              lib\ext\locals.f                      \ динамические локальные переменные SPF  
-                                                             \ файл locаls.f в ..\spf429\lib\ext\locals.f заменить на файл locals.f из этого репозитория 
+REQUIRE {              lib\ext\locals.f                      \ динамические локальные переменные SPF
 REQUIRE NUMBER?        ~mak\lib\fpcnum.f                     \ преобразование строк в числа
 REQUIRE LIKE           ~pinka\lib\like.f                     \ выделение по маске
 REQUIRE $!             ~mak\place.f                          \ утилиты для многопроходной компиляции
@@ -55,6 +54,8 @@ REQUIRE QUIT-APP       ~stenoforth2-1\example\gui-kit.f      \ GUI-компон�
 REQUIRE (i             ~stenoforth2-1\lib\infix.f            \ инфиксные выражения                                                                   
 REQUIRE CTX-STORES     ~stenoforth2-1\example\ctx.f          \ общий контекст для группы глобальных слов +:                                          
 
+REQUIRE LF+      ~stenoforth2-1\lib\L-flo.f            \ L-имена для плавающей точки (80 бит)
+
 S" f:\spf429\devel\~stenoforth2-1\bin\spf486.exe" SAVE
 
 BYE
@@ -69,13 +70,12 @@ BYE
    то можно поменять кодировку всех текстовых файлов на cp866 для корректного отображения кириллицы в консоли.
 
 2. Скопировать скачанную из репозитория GIT папку ~stenoforth2-1, в каталог \spf429\devel\
-   файл disasm.f из spf429\lib\ext\ заменить файлом disasm.f, файлом из этого скачанного репозитория
-   файл locаls.f из spf429\lib\ext\ заменить файлом locals.f, файлом из этого скачанного репозитория .
+   файл disasm.f из spf429\lib\ext\ заменить файлом disasm.f, из скачанного репозитория.
 
 3. Исполнить файл compile.bat из папки \spf429\src
 
 4. Увеличить размер образа форт-системы, исполнив из ком. строки команду:
-   spf4.exe IMAGE-SIZE 256 1024 * 1024 * + TO IMAGE-SIZE S" spf4p.exe" SAVE BYE
+   spf4.exe  IMAGE-SIZE 64 * 1024 * TO IMAGE-SIZE S" spf4p.exe" SAVE BYE
 
 5. Оттранслировать этот файл(Spf4290.f) c помощью spf4p.exe из папки \spf429
 

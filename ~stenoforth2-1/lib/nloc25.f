@@ -39,6 +39,8 @@ m: usn@ [ 0x878B W, udhere , ] ;
 m: adr@ [ 0xC78B W, udhere 0xC081 W, , ] ;  \ mov eax edi  add eax udhere
 m: fldq [ 0x87DD W, udhere , ] ;   \ fld qword [edi+udhere]
 m: fstpq [ 0x9FDD W, udhere , ] ;  \ fstp qword [edi+udhere]
+m: fldt [ 0xAFDB W, udhere , ] ;   \ fld tbyte [edi+udhere]
+m: fstpt [ 0xBFDB W, udhere , ] ;  \ fstp tbyte [edi+udhere]
 
 \ обращение к значению типа 13 компилируется прямо в месте использования:
 \ ячейка лежит в области задачи, поэтому достаточно одной команды со смещением,
@@ -53,13 +55,14 @@ m: fstpq [ 0x9FDD W, udhere , ] ;  \ fstp qword [edi+udhere]
 \ -- c-addr u
 \ первый байт буфера нулевой: это признак начала записи
 : lvoc   alvoc 1+ lenlvoc 1- ;  0 alvoc C!  alvoc 1+ lhere !  \ словарь пуст
+: ?lh ( -- ) lhere @ alvoc 1+ < IF alvoc 1+ lhere ! THEN ;
 \ занятая часть: записи прошлых определений за lhere остаются в буфере,
 \ поэтому поиск по всему lvoc ловил бы их как совпадение
-: lvoc-used ( -- a u )  alvoc 1+  lhere @ alvoc 1+ - ;
+: lvoc-used ( -- a u )  ?lh alvoc 1+  lhere @ alvoc 1+ - ;
 
 \ c-addr u -- axtloc \ здесь u на 1 или 2 символа меньше исходного имени с суффиксом типа в 1 или 2 символа
 : lname, { a u | axt -- axtloc }
-  lhere @ TO axt
+  ?lh lhere @ TO axt
   a axt u MOVE   0 axt u + C!
   axt u + 1+ DUP DUP lhere ! axtloc ! \ axtloc
 ;
@@ -77,19 +80,19 @@ m: fstpq [ 0x9FDD W, udhere , ] ;  \ fstp qword [edi+udhere]
   -1 jn +!
   jn @ CELLS jcells + @  DP @ OVER - 4 -  SWAP ! ;
 
-: init-lvoc  alvoc 1+  lhere @ alvoc 1+ -  0 MAX  ERASE
+: init-lvoc  ?lh alvoc 1+  lhere @ alvoc 1+ -  0 MAX  ERASE
              0 alvoc C!  alvoc 1+ lhere ! ;
 
 \ u -- \ проверка локальных областей перед созданием следующей записи имени
 : ?lmem ( u -- )
-  DUP lhere @ + 8 + alvoc lenlvoc + > ABORT" lvoc overflow: too many local names"
+  ?lh DUP lhere @ + 8 + alvoc lenlvoc + > ABORT" lvoc overflow: too many local names"
   DROP
-  ldhere 2 CELLS + ldate lenldate + > ABORT" ldate overflow: too many local variables"
-  udhere 2 CELLS + udend > ABORT" udata overflow: too many multithreaded local variables" ;
+  ldhere 3 CELLS + ldate lenldate + > ABORT" ldate overflow: too many local variables"
+  udhere 3 CELLS + udend > ABORT" udata overflow: too many multithreaded local variables" ;
 
 \ c-addr u -- \ запись хранит адрес из lxt: код локального слова
 \ или хранилище локальной переменной
-: headl  DUP ?lmem  lname, lxt @ SWAP !  lhere @ 7 + lhere ! ;
+: headl  ?lh DUP ?lmem  lname, lxt @ SWAP !  lhere @ 7 + lhere ! ;
 
 \ запись имеет вид: name 0 xt:4 flags typ
 \ flags = длина кода чтения, бит 7 установлен, когда у имени нет входа по записи,
@@ -145,7 +148,7 @@ m: fstpq [ 0x9FDD W, udhere , ] ;  \ fstp qword [edi+udhere]
   THEN 2DROP 2DROP ;
 
 m: nf1-exit \ -ROT 2DUP + 1- C@ -ROT 2SWAP <> IF NOTFOUND EXIT THEN
-a u + 1- C@ s <>  IF a u NOTFOUND EXIT THEN a u
+?lh a u + 1- C@ s <>  IF a u NOTFOUND EXIT THEN a u
 a u 1- SFIND IF CR a u 1- TYPE SPACE S" <-- this name already exists" TYPE CR CR ABORT THEN 2DROP
 a u 1- ?lname
 a u + 1- C@
@@ -167,7 +170,7 @@ lhere @ u + 5 + DUP dtyp ! C! 0 lhere @ u + 6 + C!
 
 \ c-addr u ss -- c-addr u
 m: nf2-exit a u a u + 2- W@ s <> IF NOTFOUND EXIT THEN
-a u 2- SFIND IF a u 2- CR TYPE S" <-- this name already exists" TYPE CR CR ABORT THEN 2DROP
+?lh a u 2- SFIND IF a u 2- CR TYPE S" <-- this name already exists" TYPE CR CR ABORT THEN 2DROP
 a u 2- ?lname
 a u + 2- W@
 CASE
@@ -270,7 +273,7 @@ USER st-wr  0 st-wr !
   '$' { a u s } nf1-exit 1-  ldhere ALIGNED DUP TO ldhere lxt !
   headl  0x40 axtloc @ 4 + C!
   ldhere LIT, ` F!                          \ запись при инициализации: встроенное двойное
-  ldhere 2 CELLS + TO ldhere ;
+  ldhere 3 CELLS + TO ldhere ;
 
 \ переменные многопоточные
 : NOTFOUND ( a u --  ) \ значение в области задачи   "name_"
@@ -278,11 +281,11 @@ USER st-wr  0 st-wr !
   ` usn! ` DROP                       \ запись при инициализации, та же, что у "in name_"
   udhere 1 CELLS + TO udhere ;
 : NOTFOUND ( a u --  ) \ fvalue  "name;"  64-битное число с плавающей точкой в области задачи (fld/fstp qword)
-  ';' { a u s } nf1-exit 1-  ` fstpq
+  ';' { a u s } nf1-exit 1-  ` fstpt
   body> lxt ! headl
-  ` fldq RET, DP @ TO wxt               \ вход по чтению
-  ` fstpq RET,                          \ вход по записи
-  udhere 2 CELLS + TO udhere
+  ` fldt RET, DP @ TO wxt               \ вход по чтению
+  ` fstpt RET,                          \ вход по записи
+  udhere 3 CELLS + TO udhere
   <body wdelta, ;
 : NOTFOUND ( a u --  ) \ 2value в области задачи   "name!m"  64-битное фиксированное, две ячейки
   '!m' { a u s } nf2-exit 2-  udhere lxt !  headl  0x40 axtloc @ 4 + C!
