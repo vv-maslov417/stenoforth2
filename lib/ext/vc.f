@@ -73,6 +73,7 @@ VARIABLE V-QUIET
 : SAVE,   ( -- ) 0x89 C, 0x45 C, 0xFC C, 0x8D C, 0x6D C, 0xFC C, 1 V-PH +! ;
 \ mov [ebp-4],eax ; lea ebp,[ebp-4]  - <протолкнуть> TOS
 : POP,    ( -- ) 0x8B C, 0x45 C, 0x00 C, 0x8D C, 0x6D C, 0x04 C, -1 V-PH +! ;
+: POP2,   ( -- ) 0x8B C, 0x45 C, 0x04 C, 0x8D C, 0x6D C, 0x08 C, -2 V-PH +! ;
 \ mov eax,[ebp] ; lea ebp,[ebp+4]
 : PUSH#,  ( n -- ) SAVE, 0xB8 C, , ;
 \ Ячейка со САМИМ значением: lea ebp,[ebp-4]; mov eax,imm; mov [ebp],eax
@@ -128,6 +129,11 @@ VARIABLE V-QUIET
   SWAP DUP -128 < 0= OVER 127 > 0= AND IF
     0xC7 C, 0x44 C, 0x24 C, C, ,
   ELSE 0xC7 C, 0x84 C, 0x24 C, , , THEN ;
+\ mov word [esp+off],0
+: [ESP+off]<-#W ( off -- )
+  DUP -128 < 0= OVER 127 > 0= AND IF
+    0x66 C, 0xC7 C, 0x44 C, 0x24 C, C, 0 C, 0 C,
+  ELSE 0x66 C, 0xC7 C, 0x84 C, 0x24 C, , 0 C, 0 C, THEN ;
 : ESP+off, ( off -- )
   DUP -128 < 0= OVER 127 > 0= AND IF
     DUP 0 < IF NEGATE 0x83 C, 0xEC C, C,
@@ -326,7 +332,10 @@ VARIABLE V-AA                       \ число дополнительных я
 \ модели (единственной, где локальные читаются этой веткой) свободен только
 \ верхний слот стека, поэтому вершину толкаем, как только в модели уже есть
 \ значение: иначе вторая локальная подряд затрёт первую в EAX.
-: V-PUSH-NEEDED? ( -- f ) V-N @ 0= IF -1 ELSE V-D @ 0 > THEN ;
+\ У слова без входных локальных (V-NARG=0) вершина EAX может быть живой даже
+\ при V-D=0: вызывающий положил значения на стек, а пролог их не снимал.
+\ Поэтому для таких слов вершину сохраняем всегда, а не только при V-D>0.
+: V-PUSH-NEEDED? ( -- f ) V-N @ 0= IF -1 ELSE V-D @ 0 > V-NARG @ 0= OR THEN ;
 
 \ --- ESI как scratch: парковка вершины и снятие сдвига ---
 : MOV-ESI-EAX,  ( -- ) 0x89 C, 0xC2 C, ;
@@ -447,7 +456,7 @@ VARIABLE V-EN2
   \ даже при V-PH=0. У слова с локальными пролог уже снял аргументы, и
   \ значение только в EAX (чтение локальной, to, свёрнутая арифметика)
   \ снимается одним V-D. lea пишем байтами: EBP+4, сам правит V-PH.
-  V-PH @ 0 > IF
+  V-PH @ 0 > V-N @ 0= V-D @ 0 < AND OR IF
     0x8B C, 0x45 C, 0x00 C, 0x8D C, 0x6D C, 0x04 C, -1 V-PH +!
   THEN ;
 
@@ -614,13 +623,13 @@ VARIABLE V-QD
   \ Вершина - ещё не материализованная константа: складываем immediate,
   \ не толкая её на стек. op eax,imm - одна инструкция вместо пяти.
   V-VIRT @ IF V-TOPV @ ADD#, 0 V-VIRT ! -1 V+ EXIT THEN
-  V-LI @ V-PH @ 0 > AND IF 0x8B C, 0x15 C, V-ACCX , 0x03 C, 0xD0 C, 0x89 C, 0x15 C, V-ACCX , 0x89 C, 0xD0 C, 0x8D C, 0x6D C, 0x04 C, -1 V-PH +! -1 V+ 0 V-LI ! 1 V-ACFL ! EXIT THEN
+  
   V-NARG @ 0= V-ACC @ AND V-E2 @ 1 = AND IF ADD-ECX-EAX, 0x89 C, 0x45 C, 0x00 C, 0 V-E2 ! 0 V-ACC ! -1 V+ EXIT THEN V-NARG @ 0= V-E2 @ 2 = AND IF 0x03 C, 0xD1 C, 0x89 C, 0xD0 C, 0x8D C, 0x6D C, 0xFC C, 0x89 C, 0x45 C, 0xFC C, 1 V-PH +! 0 V-E2 ! 0 V-ACC ! -1 V+ EXIT THEN
   V-FRAME @ 0= V-E2 @ 2 = AND IF ADD-EAX-EDX, 1 V-E2 ! -1 V+ EXIT THEN
   V-FRAME @ 0= V-E2 @ 1 = AND V-LASTMUL @ AND IF ADD-ECX-EAX, 0 V-E2 ! 1 V-ACC ! 0 V-LASTMUL ! -1 V+ EXIT THEN
   V-FRAME @ 0= V-E2 @ 1 = AND IF ADD-EAX-ECX, 0 V-E2 ! -1 V+ EXIT THEN
   0 V-LASTMUL ! -1 V-LASTLOC !
-  V-LJ @ V-E2 @ 0= AND V-PH @ 2 = AND IF V-FLUSH 0x03 C, 0x45 C, 0x04 C, 0x8D C, 0x6D C, 0x08 C, 0x89 C, 0x45 C, 0xFC C, 0x8D C, 0x6D C, 0xFC C, -1 V+ -1 V-PH +! ELSE V-FLUSH ADD-[EBP], EBP+4, 0x89 C, 0x45 C, 0xFC C, -1 V+ THEN 0 V-LJ ! ;
+  V-FLUSH ADD-[EBP], EBP+4, 0x89 C, 0x45 C, 0xFC C, -1 V+ 0 V-LJ ! ;
 
 \ sub <l>,<r> : l = l - r  (2B /r, ModRM = C0 | reg(r)<<3 | rm(l))
 : V-SLOT-SUB, ( l r -- )
@@ -715,14 +724,17 @@ CREATE V-FTMP 4 ALLOT
 : V-DIVMOD ( -- )
   V-FLUSH EAX->ECX, EAX<-[EBP], 0x99 C, 0xF7 C, 0xF9 C, 0x89 C, 0x55 C, 0x00 C, ;
 : V-AND ( -- )
+  V-FLAG-RESOLVE
   V-VIRT @ IF V-TOPV @ AND#, 0 V-VIRT ! -1 V+ EXIT THEN
   AND-[EBP], EBP+4, -1 V+ ;
 
 : V-OR ( -- )
+  V-FLAG-RESOLVE
   V-VIRT @ IF V-TOPV @ OR#, 0 V-VIRT ! -1 V+ EXIT THEN
   OR-[EBP], EBP+4, -1 V+ ;
 
 : V-XOR ( -- )
+  V-FLAG-RESOLVE
   V-VIRT @ IF V-TOPV @ XOR#, 0 V-VIRT ! -1 V+ EXIT THEN
   XOR-[EBP], EBP+4, -1 V+ ;
 
@@ -731,6 +743,7 @@ CREATE V-FTMP 4 ALLOT
 
 : V-DEC ( -- )
   V-VIRT @ IF V-TOPV @ 1- 0 V-VIRT ! V-TOPV ! EXIT THEN DEC-EAX, ;
+: V-DEC2 ( -- ) V-DEC V-DEC ;
 
 : V-2STAR ( -- )
   V-VIRT @ IF V-TOPV @ 2* V-TOPV ! EXIT THEN ADD-EAX-EAX, ;
@@ -800,6 +813,8 @@ CREATE V-FTMP 4 ALLOT
   TEST-EAX, 13 V-FLAGCC ! 1 V-FLAGPEND ! ;
 : V-0>  ( -- ) V-VIRT @ IF V-TOPV @ 0 > 0 V-VIRT ! V-TOPV ! EXIT THEN
   TEST-EAX, 14 V-FLAGCC ! 1 V-FLAGPEND ! ;
+: V-TRUE ( -- ) -1 V-PUSH-CONST ;
+: V-FALSE ( -- ) 0 V-PUSH-CONST ;
 
 \ ---------------------------------------------------------------------
 \ 6. Память
@@ -813,10 +828,10 @@ CREATE V-FTMP 4 ALLOT
 : V-C@  ( -- ) V-FLUSH MOVZX-EAX-B[EAX], ;
 : V-W@  ( -- ) V-FLUSH MOVZX-EAX-W[EAX], ;
 : V-SW@ ( -- ) V-FLUSH MOVSX-EAX-B[EAX], ;
-: V-!   ( -- ) V-FLUSH ECX<-[EBP], MOV-EAX->[EAX], POP, -2 V+ ;
-: V-C!  ( -- ) V-FLUSH MOV-CL<-[EBP], MOV-CL->[EAX], POP, -2 V+ ;
-: V-W!  ( -- ) V-FLUSH MOV-CX<-[EBP], MOV-CX->[EAX], POP, -2 V+ ;
-: V-+!  ( -- ) V-FLUSH ECX<-[EBP], ADD-[EAX],ECX, POP, -2 V+ ;
+: V-!   ( -- ) V-FLUSH ECX<-[EBP], MOV-EAX->[EAX], POP2, -2 V+ ;
+: V-C!  ( -- ) V-FLUSH MOV-CL<-[EBP], MOV-CL->[EAX], POP2, -2 V+ ;
+: V-W!  ( -- ) V-FLUSH MOV-CX<-[EBP], MOV-CX->[EAX], POP2, -2 V+ ;
+: V-+!  ( -- ) V-FLUSH ECX<-[EBP], ADD-[EAX],ECX, POP2, -2 V+ ;
 
 \ ---------------------------------------------------------------------
 \ 7. Стек возвратов (CPU-стек)
@@ -835,7 +850,8 @@ CREATE V-FTMP 4 ALLOT
 \ ---------------------------------------------------------------------
 32 CONSTANT V-JMAX
 CREATE V-JS  V-JMAX CELLS ALLOT   \ адрес перехода
-CREATE V-JA  V-JMAX CELLS ALLOT   \ глубина на входе if
+CREATE V-JA  V-JMAX CELLS ALLOT   \ физическая глубина на входе if
+CREATE V-JD  V-JMAX CELLS ALLOT   \ модельная глубина на входе if (после снятия флага)
 CREATE V-JB  V-JMAX CELLS ALLOT   \ глубина на выходе ветви (для else)
 CREATE V-JF  V-JMAX CELLS ALLOT   \ 1 = у этого if был else
 CREATE V-JT  V-JMAX CELLS ALLOT   \ 1 = ветвь then завершилась переходом (exit/leave/again)
@@ -851,6 +867,7 @@ VARIABLE V-DEAD                   \ -1 = текущая точка кода не
   ELSE V-FLUSH TEST-EAX, V-DROP-TOP 4 Jcc-FWD, THEN
   V-JN @ CELLS V-JS + !
   V-PH @ V-JN @ CELLS V-JA + !
+  V-D @ V-JN @ CELLS V-JD + !
   0 V-JN @ CELLS V-JB + !
   0 V-JN @ CELLS V-JF + !
   0 V-JN @ CELLS V-JT + !
@@ -874,7 +891,8 @@ VARIABLE V-DEAD                   \ -1 = текущая точка кода не
   V-JN @ 1- CELLS V-JS + @ ,RESOLVE          \ if -> сюда (после JMP = начало else)
   V-JN @ 1- CELLS V-JS + !
   1 V-JN @ 1- CELLS V-JF + !
-  V-JN @ 1- CELLS V-JA + @ DUP V-D ! V-PH ! ;
+  V-JN @ 1- CELLS V-JA + @ V-PH !
+  V-JN @ 1- CELLS V-JD + @ V-D ! ;
 
 : V-THEN ( -- )
   V-JN @ 0= IF S" v: then без if" V-ERR THEN
@@ -891,14 +909,15 @@ VARIABLE V-DEAD                   \ -1 = текущая точка кода не
     ELSE
       V-DEAD @ IF
         \ достижим только путь "ложь": глубина равна входной
-        V-JN @ 1- CELLS V-JA + @ DUP V-PH ! V-D !
+        V-JN @ 1- CELLS V-JA + @ V-PH !
+        V-JN @ 1- CELLS V-JD + @ V-D !
         0 V-DEAD !
       ELSE
         V-PH @ V-JN @ 1- CELLS V-JA + @ V-FLAGPEND @ IF 1+ THEN <> IF S" v: ветвь меняет глубину стека" V-ERR THEN
       THEN
     THEN
   THEN
-  V-BRANCH-SETTLE
+  V-JN @ 1- CELLS V-JF + @ IF V-BRANCH-SETTLE THEN
   V-JN @ 1- CELLS V-JS + @ ,RESOLVE
   -1 V-JN +! ;
 
@@ -916,7 +935,7 @@ VARIABLE V-BN
   HERE V-BN @ CELLS V-BS + ! 1 V-BN +! ;
 
 : V-UNTIL ( -- )
-  V-FLUSH TEST-EAX, POP, -1 V+
+  V-FLUSH TEST-EAX, V-DROP-TOP
   V-BN @ 0= IF S" v: until без begin" TYPE CR ABORT THEN
   0x0F C, 0x84 C, V-BN @ 1- CELLS V-BS + @ HERE 4 + - ,
   0 V-DEAD !
@@ -959,6 +978,7 @@ VARIABLE V-WN
 16 CONSTANT V-LMAX
 CREATE V-LS V-LMAX CELLS ALLOT
 CREATE V-LD V-LMAX CELLS ALLOT
+CREATE V-LP V-LMAX CELLS ALLOT
 CREATE V-LB V-LMAX CELLS ALLOT
 CREATE V-LA V-LMAX CELLS ALLOT
 CREATE V-LR V-LMAX CELLS ALLOT   \ V-RN на входе цикла: сколько >r-ячеек под кадром
@@ -966,7 +986,8 @@ CREATE V-LEAVES 256 CELLS ALLOT
 VARIABLE V-LVN
 
 : V-LOOP-ENTER ( -- )
-  V-PH @  V-LN @ CELLS V-LD + !
+  V-D @   V-LN @ CELLS V-LD + !
+  V-PH @  V-LN @ CELLS V-LP + !
   V-LVN @ V-LN @ CELLS V-LB + !
   HERE    V-LN @ CELLS V-LS + !
   V-RN @  V-LN @ CELLS V-LR + !
@@ -1049,10 +1070,10 @@ VARIABLE V-QDO
   V-LN @ 1- V-LSOFF 4 + 0x03 C, 0x44 C, 0x24 C, C,
   1 V+ 1 V-LASTI ! 1 V-LI ! ;
 : V-J ( -- ) V-LN @ 2 < IF S" v: j без вложенного цикла" TYPE CR ABORT THEN
+  V-PUSH-NEEDED? IF V-FLUSH SAVE, THEN
   V-LN @ 2 - V-LSOFF EAX<-[ESP+off]
   V-LN @ 2 - V-LSOFF 4 + 0x03 C, 0x44 C, 0x24 C, C,
-  0x8D C, 0x6D C, 0xFC C, 0x89 C, 0x45 C, V-NARG @ 0= IF 0xFC C, ELSE 0x00 C, THEN
-  1 V+ 1 V-PH +! 1 V-LJ ! ;
+  1 V+ 1 V-LJ ! ;
 
 VARIABLE V-LLX
 : V-LOOP-LEAVES ( -- )
@@ -1073,7 +1094,13 @@ VARIABLE V-LLX
   \ Стандарт FORTH не требует нейтральности тела цикла: тело может оставлять
   \ значения (глубина после цикла зависит от числа итераций). Компилятор просто
   \ не пытается её предсказать - возвращаем модельную глубину к входной.
-  V-D @ V-LN @ CELLS V-LD + @ <> IF 1 V-DYN ! THEN
+  V-D @ V-LN @ CELLS V-LD + @ <> IF
+    1 V-DYN !
+    \ Глубина после цикла непредсказуема: модель считает её равной входной,
+    \ иначе TO/ветвления после цикла собьют физический счёт PH/D.
+    V-LN @ CELLS V-LD + @ V-D !
+    V-LN @ CELLS V-LP + @ V-PH !
+  THEN
   V-LN @ CELLS V-LA + @ ?DUP IF ,RESOLVE THEN
   V-LOOP-LEAVES
   0 V-DEAD ! ;
@@ -1087,7 +1114,7 @@ VARIABLE V-JBC
   V-JBC ! V-JBT !
   V-JBT @ HERE 2 + - DUP -128 < OVER 127 > OR 0=
   IF 0x70 V-JBC @ 0x0F AND + C, C,
-  ELSE DROP 0x0F C, V-JBC @ C, V-JBT @ HERE 4 + - ,
+  ELSE DROP 0x0F C, 0x80 V-JBC @ OR C, V-JBT @ HERE 4 + - ,
   THEN ;
 
 : V-LOOP ( -- )
@@ -1139,7 +1166,7 @@ VARIABLE V-END
   V-EN @ V-EMAX < 0= IF S" v: переполнение exit" TYPE CR ABORT THEN
   V-EN @ CELLS V-ES + ! 1 V-EN +!
   R> V-PH !
-  V-JN @ IF V-JN @ 1- CELLS V-JA + @ V-D ! ELSE
+  V-JN @ IF V-JN @ 1- CELLS V-JD + @ V-D ! ELSE
     V-LN @ IF V-LN @ 1- CELLS V-LD + @ V-D ! ELSE 0 V-D ! THEN
   THEN
   -1 V-DEAD ! ;
@@ -1207,6 +1234,18 @@ VARIABLE V-INBODY  0 V-INBODY !
 \ Аргументы пишутся прямо в слоты локалей, EBP сдвигается на их число.
 : V-CFRAME ( -- cells ) V-N @ V-AA @ + V-LNC @ 3 * + ;
 : V-CLOFF ( k -- off ) 4 * ;
+: V-ZERO-TEMPS ( -- )
+  V-N @ V-NARG @ ?DO
+    I CELLS V-LSZ + @ 0= IF I 4 * 0 [ESP+off]<-# THEN
+  LOOP ;
+: V-ZERO-TEMPS-MIX ( -- )
+  V-N @ V-NARG @ ?DO
+    I V-LFT + C@ IF
+      I 10 * DUP 0 [ESP+off]<-# DUP 4 + 0 [ESP+off]<-# 8 + [ESP+off]<-#W
+    ELSE
+      I 10 * 0 [ESP+off]<-#
+    THEN
+  LOOP ;
 : V-TRYCONST ( -- )
   V-BFROM @ 0= IF EXIT THEN
   DP @ V-BFROM @ > 0= IF EXIT THEN
@@ -1252,6 +1291,7 @@ VARIABLE V-INBODY  0 V-INBODY !
     LOOP
     V-CK @ 1- 4 * ?DUP IF EBP+off, THEN
   THEN
+  V-ZERO-TEMPS
   1 V-PROSKIP !  V-CK @ 0= IF 1 V-CAPOK ! THEN ;
 : V-PROLOG ( -- )
   V-MIX @ IF
@@ -1274,6 +1314,7 @@ VARIABLE V-INBODY  0 V-INBODY !
       THEN
     LOOP
     V-MNI @ 1 > IF V-MNI @ 1- 4 * EBP+raw, THEN
+    V-ZERO-TEMPS-MIX
     EXIT
   THEN
   V-PROSKIP @ IF EXIT THEN
@@ -1286,11 +1327,12 @@ VARIABLE V-INBODY  0 V-INBODY !
     V-NARG @ 0 ?DO V-NARG @ 1- I - 10 * 0xDB C, 0x7C C, 0x24 C, C, LOOP
     EXIT
   THEN
-  V-NARG @ 0= IF V-CFRAME 4 * NEGATE ESP+off, EXIT THEN
+  V-NARG @ 0= IF V-CFRAME 4 * NEGATE ESP+off, V-ZERO-TEMPS EXIT THEN
   V-CFRAME V-NARG @ - 4 * NEGATE ?DUP IF ESP+off, THEN
   0x50 C,
   V-NARG @ 1 ?DO I 1- 4 * PUSH-[EBP+off], LOOP
-  V-NARG @ 1- 4 * ?DUP IF EBP+raw, THEN ;
+  V-NARG @ 1- 4 * ?DUP IF EBP+raw, THEN
+  V-ZERO-TEMPS ;
 
 \ Эпилог. V-CLEAN нужен и слову без локальных: тело могло толкнуть ячейку
 \ больше, чем осталось значений (например addr X ! - адрес ушёл в EAX,
@@ -1464,21 +1506,21 @@ VARIABLE V-PRS2
 : V-NEXT-OP? ( -- op|-1 )
   >IN @ >R
   BL WORD COUNT DUP 0= IF 2DROP R> >IN ! -1 EXIT THEN
-  2DUP S" +" COMPARE 0= IF 2DROP R> DROP 0 EXIT THEN
-  2DUP S" -" COMPARE 0= IF 2DROP R> DROP 1 EXIT THEN
-  2DUP S" *" COMPARE 0= IF 2DROP R> DROP 2 EXIT THEN
+  2DUP S" +" COMPARE 0= IF 2DROP R> DROP -1 V-LK ! 0 EXIT THEN
+  2DUP S" -" COMPARE 0= IF 2DROP R> DROP -1 V-LK ! 1 EXIT THEN
+  2DUP S" *" COMPARE 0= IF 2DROP R> DROP -1 V-LK ! 2 EXIT THEN
   2DROP R> >IN ! -1 ;
 
 \ Следующий токен - сравнение? cc (прямой код SETcc) или -1 (>IN восстанавливается).
 : V-NEXT-CMP? ( -- cc|-1 )
   >IN @ >R
   BL WORD COUNT DUP 0= IF 2DROP R> >IN ! -1 EXIT THEN
-  2DUP S" ="  COMPARE 0= IF 2DROP R> DROP  4 EXIT THEN
-  2DUP S" <>" COMPARE 0= IF 2DROP R> DROP  5 EXIT THEN
-  2DUP S" <"  COMPARE 0= IF 2DROP R> DROP 12 EXIT THEN
-  2DUP S" >"  COMPARE 0= IF 2DROP R> DROP 15 EXIT THEN
-  2DUP S" >=" COMPARE 0= IF 2DROP R> DROP 13 EXIT THEN
-  2DUP S" <=" COMPARE 0= IF 2DROP R> DROP 14 EXIT THEN
+  2DUP S" ="  COMPARE 0= IF 2DROP R> DROP -1 V-LK !  4 EXIT THEN
+  2DUP S" <>" COMPARE 0= IF 2DROP R> DROP -1 V-LK !  5 EXIT THEN
+  2DUP S" <"  COMPARE 0= IF 2DROP R> DROP -1 V-LK ! 12 EXIT THEN
+  2DUP S" >"  COMPARE 0= IF 2DROP R> DROP -1 V-LK ! 15 EXIT THEN
+  2DUP S" >=" COMPARE 0= IF 2DROP R> DROP -1 V-LK ! 13 EXIT THEN
+  2DUP S" <=" COMPARE 0= IF 2DROP R> DROP -1 V-LK ! 14 EXIT THEN
   2DROP R> >IN ! -1 ;
 
 \ OP EAX,[EBP+off]: off op --
@@ -1769,6 +1811,21 @@ VARIABLE V-NS
 : V-SKIP-REST ( -- )
   BEGIN V-LINE-END? 0= WHILE V-WORD 2DROP REPEAT ;
 
+WORDLIST CONSTANT VCOMP
+CREATE V-NDBUF 64 ALLOT
+\ Имя локала/локального макроса/локального слова не должно совпадать со словами словарей.
+: V-NAME-DICT? { a u -- f }
+  u 0= IF FALSE EXIT THEN
+  a u VCOMP SEARCH-WORDLIST IF DROP TRUE EXIT THEN
+  a u FORTH-WORDLIST SEARCH-WORDLIST IF DROP TRUE EXIT THEN
+  a u GET-CURRENT SEARCH-WORDLIST IF DROP TRUE EXIT THEN
+  u 64 > IF FALSE EXIT THEN
+  u 0 ?DO a I + C@ DUP [CHAR] a [CHAR] z 1+ WITHIN IF 32 - THEN V-NDBUF I + C! LOOP
+  V-NDBUF u VCOMP SEARCH-WORDLIST IF DROP TRUE EXIT THEN
+  V-NDBUF u FORTH-WORDLIST SEARCH-WORDLIST IF DROP TRUE EXIT THEN
+  V-NDBUF u GET-CURRENT SEARCH-WORDLIST IF DROP TRUE EXIT THEN
+  FALSE ;
+
 \ Объявление локальных в стиле NTF:  {: a b | t :}
 \   a b - аргументы (берутся со стека данных прологом),
 \   |   - разделитель, t - временные локальные (тоже в кадре).
@@ -1797,6 +1854,7 @@ VARIABLE V-NS
                 2DROP S" v: после размера локального массива ожидается ]" TYPE CR ABORT
               THEN
               V-WORD DUP 0= IF 2DROP S" v: нет имени локального массива" TYPE CR ABORT THEN
+              2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
               2DUP V-LOCAL-INDEX DUP 0< 0= IF
                 DROP S" v: локальная уже объявлена: " TYPE TYPE CR ABORT
               THEN DROP
@@ -1808,6 +1866,7 @@ VARIABLE V-NS
             ELSE
               \ {: имя :} всегда объявляет новую локаль; повтор имени - ошибка,
               \ чтобы нельзя было спутать объявление с модификацией (для изменения есть to).
+              2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
               2DUP V-LOCAL-INDEX DUP 0< 0= IF
                 DROP S" v: локальная уже объявлена: " TYPE TYPE CR ABORT
               THEN DROP
@@ -1841,7 +1900,6 @@ VARIABLE V-NS
 \ ---------------------------------------------------------------------
 \ 12. Разбор тела v:
 \ ---------------------------------------------------------------------
-WORDLIST CONSTANT VCOMP
 
 : V-ORD-PUSH ( -- )
   V-ORDOPEN @ IF EXIT THEN
@@ -1893,8 +1951,9 @@ VARIABLE V-CIN VARIABLE V-COUT VARIABLE V-CSEEN
   R@ VE-DELTA IF V-PH +! ELSE DROP THEN
   R@ CALL-XT,
   \ Если слово не вернуло значение, EAX держит устаревшую вершину - перечитать её.
-  R@ VE-INOUT IF NIP 0= ELSE 2DROP -1 THEN
-  R@ V-V:XT? 0= OR
+  \ Для слов с известным out=0 вершину уже подставило само вызываемое слово.
+  R@ VE-INOUT IF NIP 0= ELSE 2DROP 0 THEN
+  IF 0 ELSE R@ V-V:XT? 0= THEN
   R> DROP
   IF V-D @ 0 > V-D @ V-PH @ = AND IF EAX<-[EBP], THEN THEN ;
 
@@ -2449,6 +2508,15 @@ VARIABLE V-FMB
   LOOP
   NIP ;
 
+: V-ICASE= { a1 u1 a2 u2 }
+  u1 u2 <> IF FALSE EXIT THEN
+  TRUE
+  u1 0 ?DO
+    a1 I + C@ DUP [CHAR] a [CHAR] z 1+ WITHIN IF 32 - THEN
+    a2 I + C@ DUP [CHAR] a [CHAR] z 1+ WITHIN IF 32 - THEN
+    = AND
+  LOOP ;
+
 : V-DISPATCH ( a u -- )
   V-PURE @ IF 2DUP V-PURE-TOK? IF 2DROP EXIT THEN THEN
   V-LK @ V-LK2 !  -1 V-LK !
@@ -2555,6 +2623,7 @@ VARIABLE V-LWS-CU
   AGAIN ;
 
 : V-LW-START ( a u -- )
+  2DUP 1- V-NAME-DICT? IF S" v: local word name conflicts with dictionary word" V-ERR THEN
   DUP 1- DUP 0= IF 2DROP 2DROP S" v: пустое имя локального слова" TYPE CR ABORT THEN
   DUP 63 > IF 2DROP 2DROP S" v: длинное имя локального слова" TYPE CR ABORT THEN
   V-LWN @ V-LWMAX < 0= IF 2DROP 2DROP S" v: слишком много локальных слов" TYPE CR ABORT THEN
@@ -2642,50 +2711,50 @@ VARIABLE V-KSLEN
 \ считает максимальную вложенность do..loop, чтобы пролог знал размер кадра.
 : V-LSCAN ( a u -- )
   DUP 0= IF 2DROP EXIT THEN
-  2DUP S" do"    COMPARE 0= IF 2DROP 1 V-LDEPTH +!
+  2DUP S" do"    V-ICASE= IF 2DROP 1 V-LDEPTH +!
     V-LDEPTH @ V-LNC @ > IF V-LDEPTH @ V-LNC ! THEN EXIT THEN
-  2DUP S" ?do"   COMPARE 0= IF 2DROP 1 V-LDEPTH +!
+  2DUP S" ?do"   V-ICASE= IF 2DROP 1 V-LDEPTH +!
     V-LDEPTH @ V-LNC @ > IF V-LDEPTH @ V-LNC ! THEN EXIT THEN
-  2DUP S" for"   COMPARE 0= IF 2DROP 1 V-LDEPTH +!
+  2DUP S" for"   V-ICASE= IF 2DROP 1 V-LDEPTH +!
     V-LDEPTH @ V-LNC @ > IF V-LDEPTH @ V-LNC ! THEN EXIT THEN
-  2DUP S" loop"  COMPARE 0= IF 2DROP V-LDEPTH @ 0 > IF -1 V-LDEPTH +! THEN EXIT THEN
-  2DUP S" +loop" COMPARE 0= IF 2DROP V-LDEPTH @ 0 > IF -1 V-LDEPTH +! THEN EXIT THEN
+  2DUP S" loop"  V-ICASE= IF 2DROP V-LDEPTH @ 0 > IF -1 V-LDEPTH +! THEN EXIT THEN
+  2DUP S" +loop" V-ICASE= IF 2DROP V-LDEPTH @ 0 > IF -1 V-LDEPTH +! THEN EXIT THEN
   2DROP ;
 
 : V-ASCAN ( a u -- )
   DUP 0= IF 2DROP EXIT THEN
-  2DUP S" i" COMPARE 0= IF 2DROP -1 V-ACL ! EXIT THEN
-  2DUP S" +" COMPARE 0= IF V-ACL @ IF 1 V-ACS ! THEN 2DROP 0 V-ACL ! EXIT THEN
+  2DUP S" i" V-ICASE= IF 2DROP -1 V-ACL ! EXIT THEN
+  2DUP S" +" V-ICASE= IF V-ACL @ IF 1 V-ACS ! THEN 2DROP 0 V-ACL ! EXIT THEN
   2DUP V>NUMBER IF DROP 2DROP EXIT THEN DROP
   2DUP V-LOCAL-INDEX DUP 0< 0= IF DROP 2DROP EXIT THEN DROP
   2DROP 0 V-ACL ! ;
 
 : V-BRANCH? ( a u -- )
   DUP 0= IF 2DROP EXIT THEN
-  2DUP S" if"     COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" ?if"    COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" do"     COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" ?do"    COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" for"    COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" loop"   COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" +loop"  COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" next"   COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" until"  COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" again"  COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" while"  COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" repeat" COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
-  2DUP S" leave"  COMPARE 0= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" if"     V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" ?if"    V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" do"     V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" ?do"    V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" for"    V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" loop"   V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" +loop"  V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" next"   V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" until"  V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" again"  V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" while"  V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" repeat" V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
+  2DUP S" leave"  V-ICASE= IF 2DROP 1 V-FRAME ! EXIT THEN
   2DROP ;
 
 : V-RSTK? ( a u -- )
   DUP 0= IF 2DROP EXIT THEN
-  2DUP S" >r" COMPARE 0= IF 2DROP 1 V-RSTK ! EXIT THEN
-  2DUP S" r>" COMPARE 0= IF 2DROP 1 V-RSTK ! EXIT THEN
-  2DUP S" 2>r" COMPARE 0= IF 2DROP 1 V-RSTK ! EXIT THEN
-  2DUP S" r@" COMPARE 0= IF 2DROP 1 V-RSTK ! EXIT THEN
-  2DUP S" exit" COMPARE 0= IF 2DROP 1 V-RSTK ! EXIT THEN
-  2DUP S" leave" COMPARE 0= IF 2DROP 1 V-RSTK ! EXIT THEN
-  2DUP S" unloop" COMPARE 0= IF 2DROP 1 V-RSTK ! EXIT THEN
+  2DUP S" >r" V-ICASE= IF 2DROP 1 V-RSTK ! EXIT THEN
+  2DUP S" r>" V-ICASE= IF 2DROP 1 V-RSTK ! EXIT THEN
+  2DUP S" 2>r" V-ICASE= IF 2DROP 1 V-RSTK ! EXIT THEN
+  2DUP S" r@" V-ICASE= IF 2DROP 1 V-RSTK ! EXIT THEN
+  2DUP S" exit" V-ICASE= IF 2DROP 1 V-RSTK ! EXIT THEN
+  2DUP S" leave" V-ICASE= IF 2DROP 1 V-RSTK ! EXIT THEN
+  2DUP S" unloop" V-ICASE= IF 2DROP 1 V-RSTK ! EXIT THEN
   2DROP ;
 : V-UP ( a u -- ) 0 ?DO DUP I + C@ DUP 0x60 > OVER 0x7B < AND IF 32 - THEN OVER I + C! LOOP DROP ;
 : V-KSCAN? ( a u -- f )
@@ -2791,6 +2860,7 @@ CREATE V-LTXT 2048 ALLOT
   V-LMCAT ;
 : V-LM-DEFINE { a u }
   V-LMTN @ 7 > IF S" v: too many local macros" TYPE CR ABORT THEN
+  a u V-NAME-DICT? IF S" v: local macro name conflicts with dictionary word" V-ERR THEN
   V-LM-SLOT >R
   u R@ 256 + C!
   a R@ 256 + 1+ u MOVE
@@ -2798,6 +2868,9 @@ CREATE V-LTXT 2048 ALLOT
   BEGIN
     BL WORD COUNT DUP 0= IF 2DROP TRUE
     ELSE 2DUP S" }" COMPARE 0= IF 2DROP TRUE ELSE
+      2DUP V-LSCAN
+      2DUP V-BRANCH?
+      2DUP V-RSTK?
       V-LMCAT-X FALSE
     THEN THEN
   UNTIL
@@ -3066,6 +3139,7 @@ VARIABLE V-DCTA VARIABLE V-DCF  VARIABLE V-DCD
   V-DCTA @ V-DCN @ ;
 VARIABLE V-DCTY   VARIABLE V-DCNI 0 V-DCNI !  VARIABLE V-DCNF 0 V-DCNF !
 : V-DECL-ADD ( a u -- )   \ записать имя локали (как в V-{)
+  2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
   V-LOCN @ V-LOCMAX < 0= IF S" v: слишком много локальных" TYPE CR ABORT THEN
   DUP 31 MIN V-LOCN @ CELLS V-LNU + !
   V-LOCN @ V-LNLEN * V-LNM + SWAP 31 MIN MOVE
@@ -3075,6 +3149,7 @@ VARIABLE V-DCTY   VARIABLE V-DCNI 0 V-DCNI !  VARIABLE V-DCNF 0 V-DCNF !
   V-DCTY @ IF 1 V-DCNF +! ELSE 1 V-DCNI +! THEN
   V-LAT @ 0= IF 1 V-NARG +! THEN ;
 : V-DECL-ADD-ARR ( a u -- )
+  2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
   V-LOCN @ V-LOCMAX < 0= IF S" v: слишком много локальных" TYPE CR ABORT THEN
   DUP 31 MIN V-LOCN @ CELLS V-LNU + !
   V-LOCN @ V-LNLEN * V-LNM + SWAP 31 MIN MOVE
@@ -3232,6 +3307,7 @@ V-DEF abs V-ABS
 V-DEF ABS V-ABS
 V-DEF 1+ V-INC
 V-DEF 1- V-DEC
+V-DEF 2- V-DEC2
 V-DEF min V-MIN
 V-DEF MIN V-MIN
 V-DEF 2* V-2STAR
@@ -3278,6 +3354,10 @@ V-DEF 0= V-0=
 V-DEF 0<> V-0<>
 V-DEF 0< V-0<
 V-DEF 0> V-0>
+V-DEF true V-TRUE
+V-DEF TRUE V-TRUE
+V-DEF false V-FALSE
+V-DEF FALSE V-FALSE
 V-DEF @ V-@
 V-DEF c@ V-C@
 V-DEF C@ V-C@
@@ -3525,7 +3605,13 @@ IMMEDIATE
 ' NOTFOUND CONSTANT OLD-NOTFOUND
 : NOTFOUND { a u }
   a C@ [CHAR] : = IF a 1+ u 1- V-HEADER
-  ELSE a u V-MAC-EVAL 0= IF a u OLD-NOTFOUND EXECUTE THEN THEN ;
+  ELSE
+    u 0 > a u + 1- C@ DUP [CHAR] { = SWAP 40 = OR AND
+    V-HOOK @ 0 <> AND V-MODE @ 0= AND
+    IF a u V-START-BODY
+    ELSE a u V-MAC-EVAL 0= IF a u OLD-NOTFOUND EXECUTE THEN
+    THEN
+  THEN ;
 S" lib\ext\vcfp.f" INCLUDED
 
 \ SEE для макросов: имя макроса -> печать его текста, иначе обычный SEE
