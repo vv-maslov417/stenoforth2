@@ -113,6 +113,9 @@ VARIABLE V-QUIET
 : EAX<-[ESP+off] ( off -- )
   DUP -128 < 0= OVER 127 > 0= AND IF 0x8B C, 0x44 C, 0x24 C, C,
   ELSE 0x8B C, 0x84 C, 0x24 C, , THEN ;
+: ADD-EAX-[ESP+off] ( off -- )
+  DUP -128 < 0= OVER 127 > 0= AND IF 0x03 C, 0x44 C, 0x24 C, C,
+  ELSE 0x03 C, 0x84 C, 0x24 C, , THEN ;
 : [ESP+off]<-EAX ( off -- )
   DUP -128 < 0= OVER 127 > 0= AND IF 0x89 C, 0x44 C, 0x24 C, C,
   ELSE 0x89 C, 0x84 C, 0x24 C, , THEN ;
@@ -708,13 +711,13 @@ VARIABLE V-DUPTOP  0 V-DUPTOP !   \ -1 = вершина ST(0) уже содер�
 : V-FDOT, ( -- ) V-LFP @ 0= IF V-NARG @ 0= V-D @ 0= AND IF -1 V-LFP ! THEN THEN
   S" F." FORTH-WORDLIST SEARCH-WORDLIST
   IF   V-LFP @ IF CALL-XT, ELSE 1 V-FP-SYNC V-FLUSH 0xD9 C, 0x45 C, 0x00 C, EBP+4, -1 V+ CALL-XT, 0 V-FPRES ! THEN
-  ELSE S" v: нет F. - загрузите float2.f" TYPE CR ABORT THEN ;
+  ELSE S" v: F. is not available - load float2.f" TYPE CR ABORT THEN ;
 
 \ Мост: значение на FPU <-> 32-битная ячейка стека (для вызова {f-слов
 \ из интерпретатора:  3e F>C f2   и печать:  C>F F.)
 [UNDEFINED] SF! [IF]
-: F>C ( -- ) S" F>C: нужен float2.f" TYPE CR ABORT ;
-: C>F ( -- ) S" C>F: нужен float2.f" TYPE CR ABORT ;
+: F>C ( -- ) S" F>C: float2.f required" TYPE CR ABORT ;
+: C>F ( -- ) S" C>F: float2.f required" TYPE CR ABORT ;
 [ELSE]
 CREATE V-FTMP 4 ALLOT
 : F>C ( F: r -- ) ( -- r ) V-FTMP SF! V-FTMP @ ;
@@ -744,6 +747,8 @@ CREATE V-FTMP 4 ALLOT
 : V-DEC ( -- )
   V-VIRT @ IF V-TOPV @ 1- 0 V-VIRT ! V-TOPV ! EXIT THEN DEC-EAX, ;
 : V-DEC2 ( -- ) V-DEC V-DEC ;
+: V-ADD2 ( -- )
+  V-VIRT @ IF V-TOPV @ 2 + 0 V-VIRT ! V-TOPV ! EXIT THEN 2 ADD#, ;
 
 : V-2STAR ( -- )
   V-VIRT @ IF V-TOPV @ 2* V-TOPV ! EXIT THEN ADD-EAX-EAX, ;
@@ -838,11 +843,11 @@ CREATE V-FTMP 4 ALLOT
 \ ---------------------------------------------------------------------
 : V->R    ( -- ) V-FLUSH 0x50 C, 1 V-RN +! V-DROP-TOP ;
 : V-R>    ( -- )
-  V-RN @ 0= IF S" v: r> без >r" TYPE CR ABORT THEN
+  V-RN @ 0= IF S" v: r> without >r" TYPE CR ABORT THEN
   V-FLUSH SAVE, 0x58 C, -1 V-RN +! 1 V+ ;
 : V-R@    ( -- ) V-FLUSH SAVE, 0x8B C, 0x04 C, 0x24 C, 1 V+ ;
 : V-RDROP ( -- )
-  V-RN @ 0= IF S" v: rdrop без >r" TYPE CR ABORT THEN
+  V-RN @ 0= IF S" v: rdrop without >r" TYPE CR ABORT THEN
   V-FLUSH 0x83 C, 0xC4 C, 0x04 C, -1 V-RN +! ;
 
 \ ---------------------------------------------------------------------
@@ -881,7 +886,7 @@ VARIABLE V-DEAD                   \ -1 = текущая точка кода не
   V-PH @ V-D ! ;
 
 : V-ELSE ( -- )
-  V-JN @ 0= IF S" v: else без if" V-ERR THEN
+  V-JN @ 0= IF S" v: else without if" V-ERR THEN
   V-DEAD @ V-JN @ 1- CELLS V-JT + !
   0 V-DEAD !
   V-RESOLVE
@@ -895,7 +900,7 @@ VARIABLE V-DEAD                   \ -1 = текущая точка кода не
   V-JN @ 1- CELLS V-JD + @ V-D ! ;
 
 : V-THEN ( -- )
-  V-JN @ 0= IF S" v: then без if" V-ERR THEN
+  V-JN @ 0= IF S" v: then without if" V-ERR THEN
   V-RESOLVE
   V-JN @ 1- CELLS V-JT + @ IF
     \ ветвь then закончилась переходом (exit/leave/again): сравнивать её
@@ -905,7 +910,7 @@ VARIABLE V-DEAD                   \ -1 = текущая точка кода не
     V-JN @ 1- CELLS V-JF + @ IF
       V-RESOLVE
       V-BRANCH-SETTLE
-      V-PH @ V-JN @ 1- CELLS V-JB + @ <> IF S" v: ветви if/else разной глубины" V-ERR THEN
+      V-PH @ V-JN @ 1- CELLS V-JB + @ <> IF S" v: if/else branches have different depths" V-ERR THEN
     ELSE
       V-DEAD @ IF
         \ достижим только путь "ложь": глубина равна входной
@@ -913,7 +918,7 @@ VARIABLE V-DEAD                   \ -1 = текущая точка кода не
         V-JN @ 1- CELLS V-JD + @ V-D !
         0 V-DEAD !
       ELSE
-        V-PH @ V-JN @ 1- CELLS V-JA + @ V-FLAGPEND @ IF 1+ THEN <> IF S" v: ветвь меняет глубину стека" V-ERR THEN
+        V-PH @ V-JN @ 1- CELLS V-JA + @ V-FLAGPEND @ IF 1+ THEN <> IF S" v: branch changes stack depth" V-ERR THEN
       THEN
     THEN
   THEN
@@ -931,19 +936,19 @@ VARIABLE V-BN
 : V-BEGIN ( -- )
   V-FLUSH
   0 V-DEAD !
-  V-BN @ V-BMAX < 0= IF S" v: переполнение begin" TYPE CR ABORT THEN
+  V-BN @ V-BMAX < 0= IF S" v: begin overflow" TYPE CR ABORT THEN
   HERE V-BN @ CELLS V-BS + ! 1 V-BN +! ;
 
 : V-UNTIL ( -- )
   V-FLUSH TEST-EAX, V-DROP-TOP
-  V-BN @ 0= IF S" v: until без begin" TYPE CR ABORT THEN
+  V-BN @ 0= IF S" v: until without begin" TYPE CR ABORT THEN
   0x0F C, 0x84 C, V-BN @ 1- CELLS V-BS + @ HERE 4 + - ,
   0 V-DEAD !
   -1 V-BN +! ;
 
 : V-AGAIN ( -- )
   V-FLUSH
-  V-BN @ 0= IF S" v: again без begin" TYPE CR ABORT THEN
+  V-BN @ 0= IF S" v: again without begin" TYPE CR ABORT THEN
   V-BN @ 1- CELLS V-BS + @ 0xE9 C, HERE 4 + - ,
   -1 V-DEAD !
   -1 V-BN +! ;
@@ -962,13 +967,13 @@ VARIABLE V-WN
   1 V-WN +! ;
 
 : V-REPEAT ( -- )
-  V-WN @ 0= IF S" v: repeat без while" TYPE CR ABORT THEN
-  V-BN @ 0= IF S" v: repeat без begin" TYPE CR ABORT THEN
+  V-WN @ 0= IF S" v: repeat without while" TYPE CR ABORT THEN
+  V-BN @ 0= IF S" v: repeat without begin" TYPE CR ABORT THEN
   -1 V-WN +!
   V-BN @ 1- CELLS V-BS + @ 0xE9 C, HERE 4 + - ,
   -1 V-BN +!
   V-WN @ CELLS V-WS + @ ,RESOLVE
-  V-D @ V-WN @ CELLS V-WD + @ <> IF S" v: ветвь while/repeat меняет глубину" TYPE CR ABORT THEN
+  V-D @ V-WN @ CELLS V-WD + @ <> IF S" v: while/repeat branch changes depth" TYPE CR ABORT THEN
   0 V-DEAD ! ;
 
 \ ---------------------------------------------------------------------
@@ -1050,7 +1055,7 @@ VARIABLE V-QDO
 \ leave: кадр цикла лежит в статичном слоте, снимать с ESP нечего.
 \ Убираем только >r-ячейки, накопленные внутри тела.
 : V-LEAVE ( -- )
-  V-LN @ 0= IF S" v: leave вне цикла" TYPE CR ABORT THEN
+  V-LN @ 0= IF S" v: leave outside loop" TYPE CR ABORT THEN
   V-RN @ V-LN @ 1- CELLS V-LR + @ - 4 * ?DUP IF ESP+off, THEN
   JMP-FWD, V-LVN @ CELLS V-LEAVES + ! 1 V-LVN +!
   -1 V-DEAD ! ;
@@ -1058,21 +1063,21 @@ VARIABLE V-QDO
 \ unloop перед exit в этой модели не нужен: V-EXIT сам снимает кадры
 \ циклов и >r. Оставляем проверку, чтобы unloop вне цикла не проходил молча.
 : V-UNLOOP ( -- )
-  V-LN @ 0= IF S" v: unloop вне цикла" TYPE CR ABORT THEN ;
+  V-LN @ 0= IF S" v: unloop outside loop" TYPE CR ABORT THEN ;
 
 \ Кадр NTF: индекс цикла глубины L стоит на 8L, ESP за тело не двигается.
-: V-I ( -- ) V-LN @ 0= IF S" v: i вне цикла" TYPE CR ABORT THEN
+: V-I ( -- ) V-LN @ 0= IF S" v: i outside loop" TYPE CR ABORT THEN
   \ Сохранить текущую вершину EAX как ячейку стека до загрузки индекса.
   \ V-FLUSH материализует отложенные константы/копии, SAVE, кладёт EAX
   \ в стек и увеличивает V-PH; затем индекс грузится в EAX как новая вершина.
   V-PUSH-NEEDED? IF V-FLUSH SAVE, THEN
   V-LN @ 1- V-LSOFF EAX<-[ESP+off]
-  V-LN @ 1- V-LSOFF 4 + 0x03 C, 0x44 C, 0x24 C, C,
+  V-LN @ 1- V-LSOFF 4 + ADD-EAX-[ESP+off]
   1 V+ 1 V-LASTI ! 1 V-LI ! ;
-: V-J ( -- ) V-LN @ 2 < IF S" v: j без вложенного цикла" TYPE CR ABORT THEN
+: V-J ( -- ) V-LN @ 2 < IF S" v: j without nested loop" TYPE CR ABORT THEN
   V-PUSH-NEEDED? IF V-FLUSH SAVE, THEN
   V-LN @ 2 - V-LSOFF EAX<-[ESP+off]
-  V-LN @ 2 - V-LSOFF 4 + 0x03 C, 0x44 C, 0x24 C, C,
+  V-LN @ 2 - V-LSOFF 4 + ADD-EAX-[ESP+off]
   1 V+ 1 V-LJ ! ;
 
 VARIABLE V-LLX
@@ -1087,10 +1092,10 @@ VARIABLE V-LLX
 \ Кадр NTF: параметры цикла лежат в зарезервированном слоте, ESP за тело
 \ не двигается, поэтому закрытие цикла ничего не снимает с ESP.
 : V-LOOP-CLOSE ( -- )
-  V-LN @ 0= IF S" v: loop без do" TYPE CR ABORT THEN
+  V-LN @ 0= IF S" v: loop without do" TYPE CR ABORT THEN
   -1 V-LN +!
   V-ACFL @ IF 0xA1 C, V-ACCX , 0x89 C, 0x45 C, 0xFC C, 0x8D C, 0x6D C, 0xFC C, 1 V-PH +! 0xC7 C, 0x05 C, V-ACCX , 0 , 0 V-ACFL ! THEN
-  V-RN @ V-LN @ CELLS V-LR + @ <> IF S" v: >r не сбалансирован в теле цикла" TYPE CR ABORT THEN
+  V-RN @ V-LN @ CELLS V-LR + @ <> IF S" v: >r not balanced in loop body" TYPE CR ABORT THEN
   \ Стандарт FORTH не требует нейтральности тела цикла: тело может оставлять
   \ значения (глубина после цикла зависит от числа итераций). Компилятор просто
   \ не пытается её предсказать - возвращаем модельную глубину к входной.
@@ -1129,7 +1134,7 @@ VARIABLE V-PL1 VARIABLE V-PL2
 \ После POP, в EAX оказывается шаг, а не вершина: её надо перечитать,
 \ иначе тело следующей итерации получит не тот аккумулятор.
 : V-+LOOP ( -- )
-  V-VIRT @ IF V-TOPV @ 0= IF S" v: +loop с нулевым шагом" TYPE CR ABORT THEN THEN
+  V-VIRT @ IF V-TOPV @ 0= IF S" v: +loop with zero step" TYPE CR ABORT THEN THEN
   V-FLUSH 0 V-CD !
   EAX->ECX, -1 V+
   EBP+4, 0x8B C, 0x45 C, 0x00 C,
@@ -1151,7 +1156,7 @@ VARIABLE V-END
   V-LFP @ IF
     V-NARG @ 10 * ?DUP IF ESP+off, THEN
     JMP-FWD,
-    V-EN @ V-EMAX < 0= IF S" v: переполнение exit" TYPE CR ABORT THEN
+    V-EN @ V-EMAX < 0= IF S" v: exit overflow" TYPE CR ABORT THEN
     V-EN @ CELLS V-ES + ! 1 V-EN +! -1 V-DEAD ! EXIT
   THEN
   V-FLUSH
@@ -1163,7 +1168,7 @@ VARIABLE V-END
   V-NARG @ 0 > V-D @ 0 > AND V-CAPOK @ 0= AND IF EBP+4, THEN
   V-FRAME @ IF V-N @ V-AA @ + V-LNC @ 3 * + ELSE 0 THEN V-RN @ + 4 * ?DUP IF ESP+off, THEN
   JMP-FWD,
-  V-EN @ V-EMAX < 0= IF S" v: переполнение exit" TYPE CR ABORT THEN
+  V-EN @ V-EMAX < 0= IF S" v: exit overflow" TYPE CR ABORT THEN
   V-EN @ CELLS V-ES + ! 1 V-EN +!
   R> V-PH !
   V-JN @ IF V-JN @ 1- CELLS V-JD + @ V-D ! ELSE
@@ -1358,7 +1363,7 @@ VARIABLE V-RUSE
   0 BEGIN DUP 8 < WHILE
     DUP 3 < OVER 5 > OR IF DUP 1 SWAP LSHIFT V-RUSE @ AND 0= IF DUP 1 SWAP LSHIFT V-RUSE @ OR V-RUSE ! EXIT THEN THEN
     1+
-  REPEAT DROP S" v: нет свободных регистров" TYPE CR ABORT ;
+  REPEAT DROP S" v: no free registers" TYPE CR ABORT ;
 : V-R-FREE ( r -- ) DUP 1 SWAP LSHIFT INVERT V-RUSE @ AND V-RUSE ! DROP ;
 : V-RS-PUSH ( r -- ) V-RSN @ CELLS V-RS + ! 1 V-RSN +! ;
 : V-RS-POP ( -- r ) -1 V-RSN +! V-RSN @ CELLS V-RS + @ ;
@@ -1588,7 +1593,7 @@ VARIABLE V-PRS2
   DUP V-ARRAY? IF
     DUP V-LK !
     V-LWIN @ IF
-      V-LWFR @ 0= IF S" v: локаль в локальном слове требует кадрового режима" TYPE CR ABORT THEN
+      V-LWFR @ 0= IF S" v: local in local word requires frame mode" TYPE CR ABORT THEN
       1 V-LWCUR !
       V-PUSH-NEEDED? IF V-FLUSH SAVE, THEN
       V-FRAG-BASE,
@@ -1596,7 +1601,7 @@ VARIABLE V-PRS2
       1 V+
       EXIT
     THEN
-    V-FRAME @ 0= IF S" v: локальный массив требует кадрового режима" TYPE CR ABORT THEN
+    V-FRAME @ 0= IF S" v: local array requires frame mode" TYPE CR ABORT THEN
     V-DN @ IF V-DN-RESOLVE THEN
     V-VIRT-RESOLVE
     V-PUSH-NEEDED? IF V-FLUSH SAVE, THEN
@@ -1605,7 +1610,7 @@ VARIABLE V-PRS2
     EXIT
   THEN
   V-LWIN @ IF
-    V-LWFR @ 0= IF S" v: локаль в локальном слове требует кадрового режима" TYPE CR ABORT THEN
+    V-LWFR @ 0= IF S" v: local in local word requires frame mode" TYPE CR ABORT THEN
     1 V-LWCUR !
     DUP V-LK !
     V-PUSH-NEEDED? IF V-FLUSH SAVE, THEN
@@ -1712,9 +1717,9 @@ VARIABLE V-PRS2
 \ Запись в локальную:  to a  ->  MOV [ESP+off],EAX + снять вершину.
 \ Для N>2 без кадра - запись по динамическому смещению от EBP.
 : V-LOCAL! ( k -- )
-  DUP V-ARRAY? IF DROP S" v: локальный массив нельзя изменить через to" TYPE CR ABORT THEN
+  DUP V-ARRAY? IF DROP S" v: local array cannot be modified with to" TYPE CR ABORT THEN
   V-LWIN @ IF
-    V-LWFR @ 0= IF S" v: локаль в локальном слове требует кадрового режима" TYPE CR ABORT THEN
+    V-LWFR @ 0= IF S" v: local in local word requires frame mode" TYPE CR ABORT THEN
     1 V-LWCUR !
     V-FLUSH
     V-FRAG-BASE-DX,
@@ -1755,7 +1760,7 @@ VARIABLE V-LI2
 \ to имя: запись вершины стека в локальную.
 : V-TO ( -- )
   BL WORD COUNT 2DUP V-LOCAL-INDEX DUP 0< IF
-    S" to: локальная не найдена: " TYPE TYPE CR ABORT
+    S" to: local variable not found: " TYPE TYPE CR ABORT
   THEN
   NIP NIP V-LOCAL! ;
 
@@ -1763,7 +1768,7 @@ VARIABLE V-LI2
 \ объявленных до первого токена тела): [EBP] - следующий аргумент.
 : V-ARG-CALLER ( "name" -- )
   BL WORD COUNT 2DUP V-LOCAL-INDEX DUP 0< IF
-    S" varg: локальная не найдена: " TYPE TYPE CR ABORT
+    S" varg: local variable not found: " TYPE TYPE CR ABORT
   THEN
   NIP NIP V-LOFF
   EAX<-[EBP],
@@ -1833,32 +1838,32 @@ CREATE V-NDBUF 64 ALLOT
 \ Синтаксис { a b -- c } намеренно НЕ поддерживается: это родной
 \ locals SP-Forth, и перехватывать его v:-компилятор не должен.
 : V-{ ( a u -- )
-  HERE V-BSTART @ <> IF S" v: локальные объявляются в начале тела" TYPE CR ABORT THEN
+  HERE V-BSTART @ <> IF S" v: locals must be declared at the start of the body" TYPE CR ABORT THEN
   DUP V-TERML ! V-TERM SWAP MOVE
   V-INBODY @ 0<> V-TDONE @ 0= AND V-MB !
   0 V-LDONE ! 0 V-LAFT ! 0 V-LAT ! 0 V-NBINDN !
   BEGIN V-LDONE @ 0= WHILE
-    V-WORD DUP 0= IF 2DROP S" v: нет :} в объявлении локальных" TYPE CR ABORT THEN
+    V-WORD DUP 0= IF 2DROP S" v: missing :} in local declaration" TYPE CR ABORT THEN
     2DUP V-TERM V-TERML @ COMPARE 0= IF 2DROP 1 V-LDONE ! ELSE
       2DUP S" --" COMPARE 0= IF 2DROP 1 V-LAFT ! ELSE
         2DUP S" |" COMPARE 0= IF 2DROP 1 V-LAT ! ELSE
           V-LAFT @ 0= IF
             2DUP S" [" COMPARE 0= IF
               2DROP
-              V-LAT @ 0= IF S" v: локальный массив только после |" TYPE CR ABORT THEN
-              V-WORD DUP 0= IF 2DROP S" v: нужен размер локального массива" TYPE CR ABORT THEN
-              V>NUMBER 0= IF S" v: размер локального массива должен быть числом" TYPE CR ABORT THEN
-              DUP 0 > 0= IF DROP S" v: размер локального массива должен быть > 0" TYPE CR ABORT THEN
+              V-LAT @ 0= IF S" v: local array only after |" TYPE CR ABORT THEN
+              V-WORD DUP 0= IF 2DROP S" v: local array size required" TYPE CR ABORT THEN
+              V>NUMBER 0= IF S" v: local array size must be a number" TYPE CR ABORT THEN
+              DUP 0 > 0= IF DROP S" v: local array size must be > 0" TYPE CR ABORT THEN
               3 + 4 / V-ASZ !
               V-WORD 2DUP S" ]" COMPARE 0= IF 2DROP ELSE
-                2DROP S" v: после размера локального массива ожидается ]" TYPE CR ABORT
+                2DROP S" v: ] expected after local array size" TYPE CR ABORT
               THEN
-              V-WORD DUP 0= IF 2DROP S" v: нет имени локального массива" TYPE CR ABORT THEN
+              V-WORD DUP 0= IF 2DROP S" v: local array name required" TYPE CR ABORT THEN
               2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
               2DUP V-LOCAL-INDEX DUP 0< 0= IF
-                DROP S" v: локальная уже объявлена: " TYPE TYPE CR ABORT
+                DROP S" v: local variable already declared: " TYPE TYPE CR ABORT
               THEN DROP
-              V-LOCN @ V-LOCMAX < 0= IF S" v: слишком много локальных" TYPE CR ABORT THEN
+              V-LOCN @ V-LOCMAX < 0= IF S" v: too many locals" TYPE CR ABORT THEN
               DUP 31 MIN V-LOCN @ CELLS V-LNU + !
               V-LOCN @ V-LNLEN * V-LNM + SWAP 31 MIN MOVE
               V-ASZ @ V-LOCN @ CELLS V-LSZ + !
@@ -1868,9 +1873,9 @@ CREATE V-NDBUF 64 ALLOT
               \ чтобы нельзя было спутать объявление с модификацией (для изменения есть to).
               2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
               2DUP V-LOCAL-INDEX DUP 0< 0= IF
-                DROP S" v: локальная уже объявлена: " TYPE TYPE CR ABORT
+                DROP S" v: local variable already declared: " TYPE TYPE CR ABORT
               THEN DROP
-              V-LOCN @ V-LOCMAX < 0= IF S" v: слишком много локальных" TYPE CR ABORT THEN
+              V-LOCN @ V-LOCMAX < 0= IF S" v: too many locals" TYPE CR ABORT THEN
               DUP 31 MIN V-LOCN @ CELLS V-LNU + !
               V-LOCN @ V-LNLEN * V-LNM + SWAP 31 MIN MOVE
               0 V-LOCN @ CELLS V-LSZ + !
@@ -2259,8 +2264,8 @@ CREATE V-UPCASE 64 ALLOT
   V-UP-XT? ?DUP IF EXIT THEN
   0 ;
 
-: V-ADDR ( "имя" -- ) BL WORD COUNT V-XT-OF ?DUP 0= IF S" addr: слово не найдено" TYPE CR ABORT THEN >BODY V-PUSH-CONST ;
-: V-VAL  ( "имя" -- ) BL WORD COUNT V-XT-OF ?DUP 0= IF S" val: слово не найдено" TYPE CR ABORT THEN >BODY @ V-PUSH-CONST ;
+: V-ADDR ( "имя" -- ) BL WORD COUNT V-XT-OF ?DUP 0= IF S" addr: word not found" TYPE CR ABORT THEN >BODY V-PUSH-CONST ;
+: V-VAL  ( "имя" -- ) BL WORD COUNT V-XT-OF ?DUP 0= IF S" val: word not found" TYPE CR ABORT THEN >BODY @ V-PUSH-CONST ;
 
 VARIABLE V-TA VARIABLE V-TN
 
@@ -2382,7 +2387,7 @@ VARIABLE V-TA VARIABLE V-TN
 : V-PURE-TOK? ( a u -- f )
   DUP 0= IF 2DROP 0 EXIT THEN
   2DUP S" to" COMPARE 0= IF 2DROP
-    BL WORD COUNT V-LOCAL-INDEX DUP 0< IF DROP S" v: to: локальная не найдена" TYPE CR ABORT THEN
+    BL WORD COUNT V-LOCAL-INDEX DUP 0< IF DROP S" v: to: local variable not found" TYPE CR ABORT THEN
     V-PURE-ASSIGN -1 EXIT THEN
   2DUP S" +" COMPARE 0= IF 2DROP 0 V-PURE-ALU -1 EXIT THEN
   2DUP S" -" COMPARE 0= IF 2DROP 1 V-PURE-ALU -1 EXIT THEN
@@ -2533,14 +2538,14 @@ VARIABLE V-FMB
     V-LWIN @ V-LWN @ 0 > AND IF
       2DROP V-LWN @ 1- CELLS V-LWXTS + @ V-LW-CALL, EXIT
     ELSE
-      S" v: recloc только внутри локального слова" TYPE CR ABORT
+      S" v: recloc only inside local word" TYPE CR ABORT
     THEN
   THEN
   2DUP S" RECLOC" COMPARE 0= IF
     V-LWIN @ V-LWN @ 0 > AND IF
       2DROP V-LWN @ 1- CELLS V-LWXTS + @ V-LW-CALL, EXIT
     ELSE
-      S" v: recloc только внутри локального слова" TYPE CR ABORT
+      S" v: recloc only inside local word" TYPE CR ABORT
     THEN
   THEN
   V-DN @ IF
@@ -2554,8 +2559,9 @@ VARIABLE V-FMB
   2DUP V-XT-OF ?DUP IF
     DUP V-SELFXT @ = V-HOOK @ AND IF DROP V-CALL-SELF 2DROP EXIT THEN
     DUP VE-DELTA IF DROP V-CALL-XT 2DROP EXIT THEN
-    DROP
-    S" v: не слово словаря vcompiler: " TYPE TYPE CR ABORT
+    DROP DROP
+    V-QUIET @ IF 2DROP -1 THROW THEN
+    S" v: not a vcompiler dictionary word: " TYPE TYPE CR ABORT
   THEN
   2DUP V-LW-FIND IF
     V-LWFI @ CELLS V-LWLOC + @ IF V-FLUSH V-D @ V-PH @ > IF SAVE, THEN THEN
@@ -2563,7 +2569,7 @@ VARIABLE V-FMB
     V-LW-CALL,
     SWAP V-D +! V-PH +! 2DROP EXIT THEN
   2DROP
-  S" v: слово не найдено: " TYPE TYPE CR ABORT ;
+  S" v: word not found: " TYPE TYPE CR ABORT ;
 
 \ --- состояние компиляции, сохраняемое на время локального слова ---
 VARIABLE V-LWS-D VARIABLE V-LWS-PH VARIABLE V-LWS-FR VARIABLE V-LWS-NA
@@ -2614,19 +2620,19 @@ VARIABLE V-LWS-CU
 \ Тело локального слова: токены до ) компилируются как фрагмент стека.
 : V-LW-BODY ( -- )
   BEGIN
-    BL WORD COUNT DUP 0= IF 2DROP S" v: нет ) в локальном слове" TYPE CR ABORT THEN
+    BL WORD COUNT DUP 0= IF 2DROP S" v: missing ) in local word" TYPE CR ABORT THEN
     2DUP S" )" COMPARE 0= IF 2DROP EXIT THEN
     2DUP S" (" COMPARE 0= IF 2DROP V-SKIP-COMMENT ELSE
-       2DUP V-LW-OPEN? IF 2DROP S" v: вложенное локальное слово" TYPE CR ABORT THEN
+       2DUP V-LW-OPEN? IF 2DROP S" v: nested local word" TYPE CR ABORT THEN
        V-DISPATCH
      THEN
   AGAIN ;
 
 : V-LW-START ( a u -- )
   2DUP 1- V-NAME-DICT? IF S" v: local word name conflicts with dictionary word" V-ERR THEN
-  DUP 1- DUP 0= IF 2DROP 2DROP S" v: пустое имя локального слова" TYPE CR ABORT THEN
-  DUP 63 > IF 2DROP 2DROP S" v: длинное имя локального слова" TYPE CR ABORT THEN
-  V-LWN @ V-LWMAX < 0= IF 2DROP 2DROP S" v: слишком много локальных слов" TYPE CR ABORT THEN
+  DUP 1- DUP 0= IF 2DROP 2DROP S" v: empty local word name" TYPE CR ABORT THEN
+  DUP 63 > IF 2DROP 2DROP S" v: local word name too long" TYPE CR ABORT THEN
+  V-LWN @ V-LWMAX < 0= IF 2DROP 2DROP S" v: too many local words" TYPE CR ABORT THEN
   DUP V-LWNAMELEN !
   >R DROP
   V-LWN @ 64 * V-LWNAMES +
@@ -2672,7 +2678,7 @@ CREATE V-UPBUF 64 ALLOT
 VARIABLE V-KSLEN
 
 : V-TSAVE ( a u -- )
-  DUP V-TLEN @ + 8000 > IF 2DROP S" v: тело слишком длинное" TYPE CR ABORT THEN
+  DUP V-TLEN @ + 8000 > IF 2DROP S" v: body too long" TYPE CR ABORT THEN
   DUP >R  V-TBUF V-TLEN @ +  SWAP MOVE
   R> V-TLEN +!
   32 V-TBUF V-TLEN @ + C!  1 V-TLEN +! ;
@@ -2773,7 +2779,7 @@ VARIABLE V-MACL 0 V-MACL !
 CREATE V-MTXT 4096 ALLOT
 : V-MAC-SLOT ( -- a ) V-MTN @ 288 * V-MTAB + ;
 : V-MAC-DEFINE { a u }
-  V-MTN @ 15 > IF S" v: много макросов" TYPE CR ABORT THEN
+  V-MTN @ 15 > IF S" v: too many macros" TYPE CR ABORT THEN
   V-MAC-SLOT >R
   u R@ 256 + C!
   a R@ 256 + 1+ u MOVE
@@ -2921,7 +2927,7 @@ CREATE V-LTXT 2048 ALLOT
 
 VARIABLE V-IF1A   VARIABLE V-IF1U   VARIABLE V-IF2A   VARIABLE V-IF2U
 : V-INFIX-EXPAND ( float? -- )
-  V-INFIX-HOOK @ ?DUP 0= IF DROP S" v: infix.f не подключён ((i)" TYPE CR ABORT THEN
+  V-INFIX-HOOK @ ?DUP 0= IF DROP S" v: infix.f is not loaded ((i)" TYPE CR ABORT THEN
   EXECUTE
   BEGIN
     V-SKIPWS
@@ -2977,7 +2983,7 @@ VARIABLE V-P2HERE
       STATE @ >R 0 STATE !
       V-EVAL-BODY
       R> STATE !
-      S" v: не удалось определить стек-эффект рекурсии"
+      S" v: cannot determine recursion stack effect"
       0 V-QUIET ! ABORT
       EXIT
     THEN
@@ -2992,7 +2998,7 @@ VARIABLE V-P2HERE
   ['] V-RUN DUP ABS 0 <# #S ROT SIGN #> V-TSAVE
   S" EXECUTE" V-TSAVE
   BEGIN V-TDONE @ 0= WHILE
-    V-NEXT-WORD DUP 0= IF 2DROP S" v: нет ; в определении" TYPE CR ABORT THEN
+    V-NEXT-WORD DUP 0= IF 2DROP S" v: missing ; in definition" TYPE CR ABORT THEN
     2DUP V-LM-TOK IF 2DROP ELSE
     2DUP V-MAC-TRY IF 2DROP ELSE
     V-BRC @ IF
@@ -3023,7 +3029,7 @@ VARIABLE V-P2HERE
     THEN
   REPEAT
   V-LFP @ IF 1 V-FRAME ! THEN
-  V-AA @ 0 > V-LFP @ 0<> V-MIX @ 0<> OR AND IF S" v: локальные массивы не поддержаны в FP-словах" TYPE CR ABORT THEN
+  V-AA @ 0 > V-LFP @ 0<> V-MIX @ 0<> OR AND IF S" v: local arrays not supported in FP words" TYPE CR ABORT THEN
   0 V-LDEPTH !
   V-FRAME @ IF 0 V-PURE ! THEN
 
@@ -3086,10 +3092,10 @@ VARIABLE V-SAVEIN
 : V-FINISH ( -- )
   V-SETTLE
   V-FPU-OPS @ IF 0 V-FPU-OPS ! V-LFP @ 0= V-D @ 0 > AND V-NARG @ 0 > AND IF 1 V-PH +! THEN THEN
-  V-LN @ 0<> IF S" v: не закрыт do ... loop" TYPE CR ABORT THEN
-  V-BN @ 0<> IF S" v: не закрыт begin ... until/again" TYPE CR ABORT THEN
-  V-JN @ 0<> IF S" v: не закрыт if ... then" TYPE CR ABORT THEN
-  V-RN @ 0<> IF S" v: не закрыт >r" TYPE CR ABORT THEN
+  V-LN @ 0<> IF S" v: unclosed do ... loop" TYPE CR ABORT THEN
+  V-BN @ 0<> IF S" v: unclosed begin ... until/again" TYPE CR ABORT THEN
+  V-JN @ 0<> IF S" v: unclosed if ... then" TYPE CR ABORT THEN
+  V-RN @ 0<> IF S" v: unclosed >r" TYPE CR ABORT THEN
   V-EPILOG
   V-EXITS-RESOLVE
   V-LFP @ V-FPRES @ AND V-D @ 0 > AND IF
@@ -3140,7 +3146,7 @@ VARIABLE V-DCTA VARIABLE V-DCF  VARIABLE V-DCD
 VARIABLE V-DCTY   VARIABLE V-DCNI 0 V-DCNI !  VARIABLE V-DCNF 0 V-DCNF !
 : V-DECL-ADD ( a u -- )   \ записать имя локали (как в V-{)
   2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
-  V-LOCN @ V-LOCMAX < 0= IF S" v: слишком много локальных" TYPE CR ABORT THEN
+  V-LOCN @ V-LOCMAX < 0= IF S" v: too many locals" TYPE CR ABORT THEN
   DUP 31 MIN V-LOCN @ CELLS V-LNU + !
   V-LOCN @ V-LNLEN * V-LNM + SWAP 31 MIN MOVE
   V-DCTY @ V-LOCN @ V-LFT + C!
@@ -3150,7 +3156,7 @@ VARIABLE V-DCTY   VARIABLE V-DCNI 0 V-DCNI !  VARIABLE V-DCNF 0 V-DCNF !
   V-LAT @ 0= IF 1 V-NARG +! THEN ;
 : V-DECL-ADD-ARR ( a u -- )
   2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
-  V-LOCN @ V-LOCMAX < 0= IF S" v: слишком много локальных" TYPE CR ABORT THEN
+  V-LOCN @ V-LOCMAX < 0= IF S" v: too many locals" TYPE CR ABORT THEN
   DUP 31 MIN V-LOCN @ CELLS V-LNU + !
   V-LOCN @ V-LNLEN * V-LNM + SWAP 31 MIN MOVE
   V-DCTY @ V-LOCN @ V-LFT + C!
@@ -3171,25 +3177,25 @@ VARIABLE V-DCTY   VARIABLE V-DCNI 0 V-DCNI !  VARIABLE V-DCNF 0 V-DCNF !
     ELSE 2DROP S" v: macro-decl must start with {: or f{:" TYPE CR ABORT THEN THEN
     0 V-DCD ! 0 V-LAFT ! 0 V-LAT !
     BEGIN V-DCD @ 0= WHILE
-      V-DCTOK DUP 0= IF 2DROP S" v: макрос-объявление без :}" TYPE CR ABORT THEN
+      V-DCTOK DUP 0= IF 2DROP S" v: macro declaration without :}" TYPE CR ABORT THEN
       2DUP S" :}" COMPARE 0= IF 2DROP 1 V-DCD ! ELSE
         2DUP S" --" COMPARE 0= IF 2DROP 1 V-LAFT ! ELSE
           2DUP S" |" COMPARE 0= IF 2DROP 1 V-LAT ! ELSE
             V-LAFT @ 0= IF
               2DUP S" [" COMPARE 0= IF
                 2DROP
-                V-LAT @ 0= IF S" v: локальный массив только после |" TYPE CR ABORT THEN
-                V-DCTY @ IF S" v: локальный массив в f{...} не поддержан" TYPE CR ABORT THEN
-                V-DCTOK DUP 0= IF 2DROP S" v: нужен размер локального массива" TYPE CR ABORT THEN
-                V>NUMBER 0= IF S" v: размер локального массива должен быть числом" TYPE CR ABORT THEN
-                DUP 0 > 0= IF DROP S" v: размер локального массива должен быть > 0" TYPE CR ABORT THEN
+                V-LAT @ 0= IF S" v: local array only after |" TYPE CR ABORT THEN
+                V-DCTY @ IF S" v: local array in f{...} not supported" TYPE CR ABORT THEN
+                V-DCTOK DUP 0= IF 2DROP S" v: local array size required" TYPE CR ABORT THEN
+                V>NUMBER 0= IF S" v: local array size must be a number" TYPE CR ABORT THEN
+                DUP 0 > 0= IF DROP S" v: local array size must be > 0" TYPE CR ABORT THEN
                 3 + 4 / V-ASZ !
                 V-DCTOK 2DUP S" ]" COMPARE 0= IF 2DROP ELSE
-                  2DROP S" v: после размера локального массива ожидается ]" TYPE CR ABORT
+                  2DROP S" v: ] expected after local array size" TYPE CR ABORT
                 THEN
-                V-DCTOK DUP 0= IF 2DROP S" v: нет имени локального массива" TYPE CR ABORT THEN
+                V-DCTOK DUP 0= IF 2DROP S" v: local array name required" TYPE CR ABORT THEN
                 2DUP V-LOCAL-INDEX DUP 0< 0= IF
-                  DROP S" v: локальная уже объявлена: " TYPE TYPE CR ABORT
+                  DROP S" v: local variable already declared: " TYPE TYPE CR ABORT
                 THEN DROP
                 V-DECL-ADD-ARR
               ELSE V-DECL-ADD THEN
@@ -3224,7 +3230,7 @@ VARIABLE V-DCTY   VARIABLE V-DCNI 0 V-DCNI !  VARIABLE V-DCNF 0 V-DCNF !
 : m: ( "name" -- ) BL WORD COUNT DUP 0= IF 2DROP S" m: needs a name" TYPE CR ABORT THEN V-MDEF-EXT ;
 
 : V-CALL-NAMED ( a u -- )
-  V-XT-OF ?DUP IF V-CALL-XT ELSE S" v: слово не найдено" TYPE CR ABORT THEN ;
+  V-XT-OF ?DUP IF V-CALL-XT ELSE S" v: word not found" TYPE CR ABORT THEN ;
 
 \ ---------------------------------------------------------------------
 \ 15. /string-часть: V-SKIPWS, V-SCAN
@@ -3253,7 +3259,7 @@ VARIABLE V-EIN2 VARIABLE V-EOUT2
 
 \ ---- Тело vcompiler без {: :}: стартовые слова запускают тело ----
 : V-START-BODY ( a u -- )
-  V-HOOK @ 0= IF 2DROP S" vcompiler-слово только внутри :имя" TYPE CR ABORT THEN
+  V-HOOK @ 0= IF 2DROP S" vcompiler word only inside :name" TYPE CR ABORT THEN
   DUP V-SEEDL !
   2DUP V-SEED SWAP MOVE
   2DROP
@@ -3261,7 +3267,7 @@ VARIABLE V-EIN2 VARIABLE V-EOUT2
 
 : V-OP ( xt a u -- )
   V-MODE @ IF 2DROP EXECUTE
-  ELSE ROT DROP V-HOOK @ IF V-START-BODY ELSE S" vcompiler-слово только внутри :имя" TYPE CR ABORT THEN
+  ELSE ROT DROP V-HOOK @ IF V-START-BODY ELSE S" vcompiler word only inside :name" TYPE CR ABORT THEN
   THEN ;
 
 VCOMP SET-CURRENT
@@ -3308,6 +3314,7 @@ V-DEF ABS V-ABS
 V-DEF 1+ V-INC
 V-DEF 1- V-DEC
 V-DEF 2- V-DEC2
+V-DEF 2+ V-ADD2
 V-DEF min V-MIN
 V-DEF MIN V-MIN
 V-DEF 2* V-2STAR
@@ -3616,7 +3623,7 @@ S" lib\ext\vcfp.f" INCLUDED
 
 \ SEE для макросов: имя макроса -> печать его текста, иначе обычный SEE
 [UNDEFINED] SEE [IF]
-: SEE ( "name" -- ) S" SEE: нет disasm.f" TYPE CR ABORT ;
+: SEE ( "name" -- ) S" SEE: disasm.f missing" TYPE CR ABORT ;
 [ELSE]
 ' SEE CONSTANT V-OLD-SEE
 : SEE ( "name" -- )
