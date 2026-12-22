@@ -2696,6 +2696,32 @@ VARIABLE V-KSLEN
   LOOP ;
 ' V-BIND-EMIT V-BINDHOOK !
 
+\ -> имя: одиночный локал по месту в теле (объявление + инициализация)
+: V-ARROW ( -- )
+  V-WORD DUP 0= IF 2DROP S" v: -> local name required" TYPE CR ABORT THEN
+  0 V-LAFT ! 0 V-LAT ! 0 V-NBINDN !
+  -1 V-MB !
+  2DUP V-NAME-DICT? IF S" v: local variable name conflicts with dictionary word" V-ERR THEN
+  2DUP V-LOCAL-INDEX DUP 0< 0= IF
+    DROP S" v: local variable already declared: " TYPE TYPE CR ABORT
+  THEN DROP
+  V-LOCN @ V-LOCMAX < 0= IF S" v: too many locals" TYPE CR ABORT THEN
+  DUP 31 MIN V-LOCN @ CELLS V-LNU + !
+  V-LOCN @ V-LNLEN * V-LNM + SWAP 31 MIN MOVE
+  0 V-LOCN @ CELLS V-LSZ + !
+  V-MB @ V-BTOK @ AND IF
+    V-LOCN @ V-NBINDN @ CELLS V-NBIND + !
+    1 V-NBINDN +!
+  ELSE
+    1 V-NARG +!
+  THEN
+  1 V-LOCN +!
+  V-LOCN @ V-N !
+  V-ARRANGE
+  1 V-FRAME !
+  1 V-MDEC !
+  V-NBINDN @ IF V-BINDHOOK @ ?DUP IF EXECUTE THEN THEN ;
+
 \ Проигрыватель: читает слова из строки, подставленной EVALUATE.
 : V-END? ( a u -- f )   \ терминатор тела: v; (старый) или ; (новый)
   2DUP S" v;" COMPARE 0= IF 2DROP -1 EXIT THEN
@@ -3017,7 +3043,10 @@ VARIABLE V-P2HERE
               ELSE
                 2DUP S" \" COMPARE 0= IF 2DROP V-SKIP-REST
                 ELSE
-                  V-SINK
+                    2DUP S" ->" COMPARE 0= IF 2DROP V-ARROW
+                    ELSE
+                      V-SINK
+                    THEN
                 THEN
               THEN
             THEN
@@ -3397,6 +3426,7 @@ V-DEF RDROP V-RDROP
 V-DEF to V-TO
 V-DEF varg V-ARG-CALLER
 V-DEF TO V-TO
+V-DEF -> V-ARROW
 V-DEF if V-IF
 V-DEF IF V-IF
 V-DEF else V-ELSE
