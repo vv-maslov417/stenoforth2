@@ -1,5 +1,5 @@
 \ stenoforth32 - минимальная сборка текущего spf430.exe
-\ Запуск: cd /d G:\spf430-min && spf4.exe < spf4300.f
+\ Запуск: cd /d G:\spf430-min && spf4p.exe < spf4300.f
 S" lib\ext\locals.f" INCLUDED
 S" disasm.f" INCLUDED
 S" lib\include\float2.f" INCLUDED
