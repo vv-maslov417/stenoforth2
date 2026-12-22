@@ -1358,10 +1358,21 @@ VARIABLE V-RSN
 VARIABLE V-ROP
 CREATE V-RS 16 CELLS ALLOT
 VARIABLE V-RUSE
+VARIABLE V-AEL
+VARIABLE V-AER
+VARIABLE V-ASK
+VARIABLE V-FIXK
+VARIABLE V-FIXE
+\ Отложенные константы (как в NTF): литерал не занимает регистр, пока не
+\ понадобится как операнд. Маркер в V-RS = -(1000+j), значение в V-KT[j].
+\ Значения локалей: -(k+1), k < V-LOCMAX (16), поэтому маркеры не пересекаются.
+CREATE V-KT 32 CELLS ALLOT
+VARIABLE V-KN
 
 : V-R-ALLOC ( -- r )
+  \ EDI (7) занят форт-системой; свободны только EAX/ECX/EDX/ESI.
   0 BEGIN DUP 8 < WHILE
-    DUP 3 < OVER 5 > OR IF DUP 1 SWAP LSHIFT V-RUSE @ AND 0= IF DUP 1 SWAP LSHIFT V-RUSE @ OR V-RUSE ! EXIT THEN THEN
+    DUP 3 < OVER 6 = OR IF DUP 1 SWAP LSHIFT V-RUSE @ AND 0= IF DUP 1 SWAP LSHIFT V-RUSE @ OR V-RUSE ! EXIT THEN THEN
     1+
   REPEAT DROP S" v: no free registers" TYPE CR ABORT ;
 : V-R-FREE ( r -- ) DUP 1 SWAP LSHIFT INVERT V-RUSE @ AND V-RUSE ! DROP ;
@@ -1384,94 +1395,234 @@ VARIABLE V-RUSE
 VARIABLE V-FOP
 VARIABLE V-FOFF
 
-\ Следующий токен - ALU-оп? Возвращает k и код операции (0=+ 1=- 2=*), иначе -1.
-: V-PURE-FOLD? ( k -- k op|-1 )
-  V-RSN @ 0= IF -1 EXIT THEN
-  >IN @ >R
-  BL WORD COUNT
-  DUP 0= IF 2DROP R> >IN ! -1 EXIT THEN
-  2DUP S" +" COMPARE 0= IF 2DROP R> DROP 0 EXIT THEN
-  2DUP S" -" COMPARE 0= IF 2DROP R> DROP 1 EXIT THEN
-  2DUP S" *" COMPARE 0= IF 2DROP R> DROP 2 EXIT THEN
-  2DROP R> >IN ! -1 ;
+\ Чтение локали откладывается: в V-RS кладётся запись -(k+1) без регистра,
+\ а регистр ей выделяется только при первой операции. Поэтому цепочка
+\ одинаковых локалей c c c c * * * читает домашнюю ячейку c один раз и
+\ считает в одном регистре (как NTF: mov r,c; imul r,c; imul r,c; imul r,c),
+\ а не занимает по регистру на каждое чтение.
 
-: V-PURE-FOLD, ( op off -- )
-  V-FOFF ! V-FOP !
-  V-RSN @ 1- CELLS V-RS + @ >R
-  V-FOFF @ 3 = IF 0xC0 R@ 3 LSHIFT OR 3 OR
-  ELSE 0x80 R@ 3 LSHIFT OR 5 OR THEN >R
-  V-FOP @ 2 = IF 0x0F C, 0xAF C, ELSE V-FOP @ 0 = IF 0x03 C, ELSE 0x2B C, THEN THEN
-  R> C, R> DROP
-  V-FOFF @ 3 = 0= IF V-FOFF @ , THEN ;
+\ Загрузка домашней ячейки локали (home=3 - EBX, иначе [EBP+off]) в r.
+: V-PURE-LOAD, ( home r -- )
+  OVER 3 = IF NIP 3 V-R-MOVRR, ELSE V-R-MOVM, THEN ;
+
+\ OP r, home: 0=+ 1=- 2=*; операнд - EBX (home=3) или память [EBP+off].
+: V-PURE-OPMEM, ( op r home -- )
+  >R
+  SWAP DUP 2 = IF DROP 0x0F C, 0xAF C, ELSE 0 = IF 0x03 C, ELSE 0x2B C, THEN THEN
+  R> DUP 3 = IF DROP
+    3 LSHIFT 0xC0 OR 3 OR C,
+  ELSE
+    SWAP 3 LSHIFT 0x80 OR 5 OR C, ,
+  THEN ;
+
+\ Отложенная запись локали -(k+1) или константы -(1000+j) -> регистр;
+\ запись-регистр возвращается как есть.
+: V-PURE-MAT ( e -- r )
+  DUP 0< 0= IF EXIT THEN
+  DUP -999 < IF
+    NEGATE 1000 - CELLS V-KT + @
+    V-R-ALLOC DUP >R V-R-MOVI, R> EXIT
+  THEN
+  NEGATE 1- V-PURE-HOME V-R-ALLOC DUP >R V-PURE-LOAD, R> ;
+
+\ Верх V-RS как регистр (отложенную локаль/константу материализовать).
+: V-PURE-TOPR ( -- r )
+  V-RSN @ 1- CELLS V-RS + DUP @
+  DUP 0< 0= IF NIP EXIT THEN
+  V-PURE-MAT DUP >R SWAP ! R> ;
 
 : V-PURE-LOCAL ( k -- )
-  V-PURE-FOLD? DUP 0< IF DROP
-    V-PURE-HOME
-    DUP 3 = IF DROP
-      V-R-ALLOC DUP >R 3 V-R-MOVRR, R> V-RS-PUSH
-    ELSE
-      V-R-ALLOC DUP >R V-R-MOVM, R> V-RS-PUSH
-    THEN
-    1 V+
-  ELSE
-    SWAP V-PURE-HOME V-PURE-FOLD,
-  THEN ;
+  NEGATE 1- V-RS-PUSH 1 V+ ;
 : V-PURE-CONST ( n -- )
-  V-R-ALLOC DUP >R V-R-MOVI, R> V-RS-PUSH 1 V+ ;
+  V-KN @ 32 < 0= IF S" v: too many pending constants" TYPE CR ABORT THEN
+  V-KN @ CELLS V-KT + !
+  V-KN @ 1000 + NEGATE V-RS-PUSH
+  1 V-KN +!
+  1 V+ ;
 : V-PURE-2STAR ( -- )
   V-RSN @ 0= IF EXIT THEN
-  V-RSN @ 1- CELLS V-RS + @
+  V-PURE-TOPR
   DUP 3 LSHIFT OVER OR 0xC0 OR 0x03 C, C, DROP ;
 
 : V-PURE-2SLASH ( -- )
   V-RSN @ 0= IF EXIT THEN
-  V-RSN @ 1- CELLS V-RS + @ 0xF8 OR 0xD1 C, C, ;
+  V-PURE-TOPR 0xD1 C, 0xF8 OR C, ;
 
 : V-PURE-ALU ( op -- )
   V-ROP !
-  V-RS-POP >R
-  V-RS-POP
+  V-RS-POP V-AER !
+  V-RS-POP V-AEL !
+  V-AEL @ -999 < IF V-AEL @ V-PURE-MAT V-AEL ! THEN
+  V-AER @ -999 < IF V-AER @ V-PURE-MAT V-AER ! THEN
   V-ROP @ 2 > IF
-    DUP 0 <> IF 0x8B C, 0xC0 OVER OR C, THEN
-    R@ 1 <> IF 0x8B C, 0xC8 R@ OR C, THEN
+    \ Деление (NTF-образно): делимое - в EAX, делитель - сразу операнд IDIV:
+    \ домашняя ячейка отложенной локали (EBX или [EBP+off]) либо регистр.
+    \ CDQ/IDIV затирают EAX и EDX; прочие живые значения в них сохраняются
+    \ на стеке возвратов (PUSH/POP) - это нужно только при конфликте.
+    V-AEL @ V-PURE-MAT V-AEL !
+    V-AER @ 0 < IF
+      \ правая отложенная локаль: делитель не занимает регистр
+      V-AER @ NEGATE 1- V-PURE-HOME V-ASK !
+      V-RUSE @ V-AEL @ 1 SWAP LSHIFT INVERT AND V-FIXE !
+      V-FIXE @ 5 AND 0= 0= IF
+        0 BEGIN DUP 8 < WHILE
+          DUP 3 < OVER 6 = OR IF
+            DUP 1 SWAP LSHIFT V-FIXE @ 5 AND AND IF DUP 0x50 + C, THEN
+          THEN
+          1+
+        REPEAT DROP
+      THEN
+      V-AEL @ ?DUP IF 0x8B C, 0xC0 OR C, THEN
+      0x99 C,
+      V-ASK @ 3 = IF 0xF7 C, 0xFB C, ELSE 0xF7 C, 0xBD C, V-ASK @ , THEN
+      V-ROP @ 4 = IF 0x8B C, 0xC2 C, THEN
+      V-AEL @ ?DUP IF 0x8B C, 3 LSHIFT 0xC0 OR C, THEN
+      V-FIXE @ 5 AND 0= 0= IF
+        6 BEGIN DUP 0< 0= WHILE
+          DUP 3 < OVER 6 = OR IF
+            DUP 1 SWAP LSHIFT V-FIXE @ 5 AND AND IF DUP 0x58 + C, THEN
+          THEN
+          1-
+        REPEAT DROP
+      THEN
+      V-AEL @ V-RS-PUSH
+      -1 V+ EXIT
+    THEN
+    V-AER @ V-PURE-MAT V-AER !
+    V-RUSE @ V-AEL @ 1 SWAP LSHIFT INVERT AND
+            V-AER @ 1 SWAP LSHIFT INVERT AND V-ASK !
+    V-ASK @ 0= 0= IF
+      0 BEGIN DUP 8 < WHILE
+        DUP 3 < OVER 6 = OR IF
+          DUP 1 SWAP LSHIFT V-ASK @ AND IF DUP 0x50 + C, THEN
+        THEN
+        1+
+      REPEAT DROP
+    THEN
+    V-AEL @ 0= IF
+      V-AER @ 1 <> IF 0x8B C, 0xC8 V-AER @ OR C, THEN
+    ELSE
+      V-AER @ 0= IF
+        V-AEL @ 1 = IF 0x87 C, 0xC8 C,
+        ELSE 0x8B C, 0xC8 C, 0x8B C, 0xC0 V-AEL @ OR C, THEN
+      ELSE
+        0x8B C, 0xC0 V-AEL @ OR C,
+        V-AER @ 1 <> IF 0x8B C, 0xC8 V-AER @ OR C, THEN
+      THEN
+    THEN
     0x99 C, 0xF7 C, 0xF9 C,
     V-ROP @ 4 = IF 0x8B C, 0xC2 C, THEN
-    V-R-FREE
-    R> V-R-FREE
-    1 V-RUSE @ OR V-RUSE !
-    0 V-RS-PUSH
+    V-AEL @ ?DUP IF 0x8B C, 3 LSHIFT 0xC0 OR C, THEN
+    V-ASK @ 0= 0= IF
+      6 BEGIN DUP 0< 0= WHILE
+        DUP 3 < OVER 6 = OR IF
+          DUP 1 SWAP LSHIFT V-ASK @ AND IF DUP 0x58 + C, THEN
+        THEN
+        1-
+      REPEAT DROP
+    THEN
+    V-AER @ V-R-FREE
+    V-AEL @ V-RS-PUSH
+    -1 V+ EXIT
+  THEN
+  V-AEL @ 0 < IF
+    V-AER @ 0 < IF
+      \ обе - отложенные локали: r = home(left) OP home(right)
+      V-AEL @ NEGATE 1- V-PURE-HOME V-ASK !
+      V-AER @ NEGATE 1- V-PURE-HOME V-FIXE !
+      V-R-ALLOC V-ATMP !
+      V-ASK @ V-ATMP @ V-PURE-LOAD,
+      V-ROP @ V-ATMP @ V-FIXE @ V-PURE-OPMEM,
+      V-ATMP @ V-RS-PUSH
+    ELSE
+      V-ROP @ 0 = V-ROP @ 2 = OR IF
+        \ + и * коммутативны: результат в правом регистре
+        V-ROP @ V-AER @ V-AEL @ NEGATE 1- V-PURE-HOME V-PURE-OPMEM,
+        V-AER @ V-RS-PUSH
+      ELSE
+        \ left - right: левая локаль в новый регистр
+        V-R-ALLOC V-AEL @ NEGATE 1- V-PURE-HOME OVER V-PURE-LOAD,
+        DUP V-AER @ V-R-SUB,
+        V-AER @ V-R-FREE
+        V-RS-PUSH
+      THEN
+    THEN
   ELSE
-    R@
-    V-ROP @ 0 = IF V-R-ADD, ELSE V-ROP @ 1 = IF V-R-SUB, ELSE V-R-IMUL, THEN THEN
-    R> V-R-FREE
-    V-RS-PUSH
+    V-AER @ 0 < IF
+      \ регистр OP локаль: операнд - домашняя ячейка локали
+      V-ROP @ V-AEL @ V-AER @ NEGATE 1- V-PURE-HOME V-PURE-OPMEM,
+      V-AEL @ V-RS-PUSH
+    ELSE
+      V-AEL @ V-AER @
+      V-ROP @ 0 = IF V-R-ADD, ELSE V-ROP @ 1 = IF V-R-SUB, ELSE V-R-IMUL, THEN THEN
+      V-AER @ V-R-FREE
+      V-RS-PUSH
+    THEN
   THEN
   -1 V+ ;
 
+\ Материализовать отложенные чтения локали k (чтобы они хранили старое
+\ значение до записи to k).
+: V-PURE-FIX-K ( k -- )
+  DUP NEGATE 1- V-FIXE ! V-FIXK !
+  V-RSN @ 0 ?DO
+    I CELLS V-RS + @ V-FIXE @ = IF
+      V-FIXK @ V-PURE-HOME V-R-ALLOC DUP >R V-PURE-LOAD,
+      R> I CELLS V-RS + !
+    THEN
+  LOOP ;
+
 : V-PURE-ASSIGN ( k -- )
-  V-PURE-HOME
+  DUP V-PURE-FIX-K
+  DUP V-ASK !
+  V-PURE-HOME V-FIXK !
   V-RS-POP
-  DUP >R
-  OVER 3 = IF
-    SWAP DROP 3 V-R-STORER,
+  DUP -999 < IF V-PURE-MAT THEN
+  DUP 0< 0= IF
+    DUP V-FIXK @ 3 = IF
+      3 V-R-STORER,
+    ELSE
+      V-FIXK @ SWAP V-R-STOREM,
+    THEN
+    V-R-FREE
   ELSE
-    V-R-STOREM,
+    NEGATE 1- DUP V-ASK @ = IF
+      DROP
+    ELSE
+      V-PURE-HOME
+      V-R-ALLOC V-ATMP !
+      V-ATMP @ V-PURE-LOAD,
+      V-FIXK @ 3 = IF
+        V-ATMP @ 3 V-R-STORER,
+      ELSE
+        V-FIXK @ V-ATMP @ V-R-STOREM,
+      THEN
+      V-ATMP @ V-R-FREE
+    THEN
   THEN
-  R> V-R-FREE
   -1 V+ ;
 VARIABLE V-PRS2
-: V-R-PUSH, ( r -- ) DUP 3 LSHIFT 0x45 OR 0x89 C, C, 0x8D C, 0x6D C, 0xFC C, 1 V-PH +! ;
 : V-PURE-SETTLE ( -- )
-  0 V-PRS2 !
-  V-RSN @ 1 = IF V-RS 0 CELLS + @ DUP 0 <> IF 0 SWAP V-R-MOVRR, ELSE DROP THEN THEN V-RSN @ 2 = IF V-RS 0 CELLS + @ DUP 0 <> IF V-R-PUSH, ELSE DROP SAVE, THEN V-RS 1 CELLS + @ DUP 0 <> IF 0 SWAP V-R-MOVRR, ELSE DROP THEN SAVE, 1 V-PRS2 ! THEN
-  0 V-RSN ! 0 V-RSN2 ! 0 V-RUSE ! ;
+  V-RSN @ 1 = IF
+    V-RS 0 CELLS + @ V-PURE-MAT
+    DUP 0 <> IF 0 SWAP V-R-MOVRR, ELSE DROP THEN
+    V-NARG @ 1- 4 * ?DUP IF EBP+off, THEN
+  THEN
+  V-RSN @ 2 = IF
+    V-RS 0 CELLS + @ V-PURE-MAT V-ATMP !
+    V-RS 1 CELLS + @ V-PURE-MAT V-ASK !
+    V-NARG @ 2 - 4 * ?DUP IF EBP+off, THEN
+    0 V-ATMP @ V-R-STOREM,
+    V-ASK @ DUP 0 <> IF 0 SWAP V-R-MOVRR, ELSE DROP THEN
+  THEN
+  V-RSN @ 0= IF V-NARG @ 1- 4 * ?DUP IF EBP+off, THEN THEN
+  0 V-RSN ! 0 V-RSN2 ! 0 V-RUSE ! 0 V-KN ! ;
 
 : V-EPILOG ( -- )
   V-MIX @ V-D @ 0= AND IF V-MNI @ IF 4 EBP+off, THEN V-CFRAME 10 * ?DUP IF ESP+off, THEN 0 V-D ! 0 V-PH ! EXIT THEN
   V-LFP @ IF V-NARG @ 10 * ?DUP IF ESP+off, THEN 0 V-D ! 0 V-PH ! EXIT THEN   \ {f: снять кадр 10*N, результат уже в ST(0)
   V-PURE @ IF
     V-PURE-SETTLE
-    V-NARG @ 1- V-PRS2 @ + 4 * ?DUP IF EBP+off, THEN
     EXIT
   THEN
   V-FRAME @ IF
@@ -1964,7 +2115,7 @@ VARIABLE V-CIN VARIABLE V-COUT VARIABLE V-CSEEN
 
 
 VARIABLE V-SNAPN
-CREATE V-SNAPB 484 ALLOT
+CREATE V-SNAPB 488 ALLOT
 : V-SNAP-SAVE ( -- )
   V-PH @ V-SNAPB 0 + !
   V-LASTI @ V-SNAPB 4 + !
@@ -2087,6 +2238,7 @@ CREATE V-SNAPB 484 ALLOT
   V-CIN @ V-SNAPB 472 + !
   V-COUT @ V-SNAPB 476 + !
   V-CSEEN @ V-SNAPB 480 + !
+  V-KN @ V-SNAPB 484 + !
 ;
 : V-SNAP-LOAD ( -- )
   V-SNAPB 0 + @ V-PH !
@@ -2210,6 +2362,7 @@ CREATE V-SNAPB 484 ALLOT
   V-SNAPB 472 + @ V-CIN !
   V-SNAPB 476 + @ V-COUT !
   V-SNAPB 480 + @ V-CSEEN !
+  V-SNAPB 484 + @ V-KN !
 ;
 
 \ Рекурсивный вызов самого слова (recurse / само-имя). Таблица VE ещё не
@@ -2581,6 +2734,7 @@ VARIABLE V-LWS-LK2 VARIABLE V-LWS-RN VARIABLE V-LWS-RU VARIABLE V-LWS-CI
 VARIABLE V-LWS-CO VARIABLE V-LWS-CS VARIABLE V-LWS-VK VARIABLE V-LWS-VS
 VARIABLE V-LWS-TR VARIABLE V-LWS-TS VARIABLE V-LWS-R2 VARIABLE V-LWS-EA
 VARIABLE V-LWS-CU
+VARIABLE V-LWS-KN
 
 : V-LW-SAVE ( -- )
   V-D @ V-LWS-D !  V-PH @ V-LWS-PH !  V-FRAME @ V-LWS-FR !
@@ -2593,7 +2747,7 @@ VARIABLE V-LWS-CU
   V-RSN @ V-LWS-RN !  V-RUSE @ V-LWS-RU !  V-CIN @ V-LWS-CI !
   V-COUT @ V-LWS-CO !  V-CSEEN @ V-LWS-CS !  V-VSTK @ V-LWS-VK !
   V-VSN @ V-LWS-VS !  V-TREG @ V-LWS-TR !  V-TS @ V-LWS-TS !
-  V-RSN2 @ V-LWS-R2 !  V-EAXA @ V-LWS-EA !  V-CURSLOT @ V-LWS-CU ! ;
+  V-RSN2 @ V-LWS-R2 !  V-EAXA @ V-LWS-EA !  V-CURSLOT @ V-LWS-CU !  V-KN @ V-LWS-KN ! ;
 
 : V-LW-RESTORE ( -- )
   V-LWS-D @ V-D !  V-LWS-PH @ V-PH !  V-LWS-FR @ V-FRAME !
@@ -2606,7 +2760,7 @@ VARIABLE V-LWS-CU
   V-LWS-RN @ V-RSN !  V-LWS-RU @ V-RUSE !  V-LWS-CI @ V-CIN !
   V-LWS-CO @ V-COUT !  V-LWS-CS @ V-CSEEN !  V-LWS-VK @ V-VSTK !
   V-LWS-VS @ V-VSN !  V-LWS-TR @ V-TREG !  V-LWS-TS @ V-TS !
-  V-LWS-R2 @ V-RSN2 !  V-LWS-EA @ V-EAXA !  V-LWS-CU @ V-CURSLOT ! ;
+  V-LWS-R2 @ V-RSN2 !  V-LWS-EA @ V-EAXA !  V-LWS-CU @ V-CURSLOT !  V-LWS-KN @ V-KN ! ;
 
 \ Свежее состояние для тела локального слова: фрагмент стека, без кадра.
 : V-LW-RESET ( -- )
@@ -2615,7 +2769,7 @@ VARIABLE V-LWS-CU
   0 V-ACFL ! 0 V-ACS ! 0 V-ACL ! 0 V-LASTMUL ! 0 V-LASTLOC !
   0 V-E3 ! 0 V-DNH ! -1 V-DNO ! -1 V-LK ! -1 V-LK2 !
   0 V-RSN ! 0 V-RUSE ! 0 V-CIN ! 0 V-COUT ! 0 V-CSEEN !
-  0 V-VSTK ! 0 V-VSN ! 0 V-TREG ! 0 V-TS ! 0 V-RSN2 ! 0 V-EAXA ! -1 V-CURSLOT ! ;
+  0 V-VSTK ! 0 V-VSN ! 0 V-TREG ! 0 V-TS ! 0 V-RSN2 ! 0 V-EAXA ! -1 V-CURSLOT ! 0 V-KN ! ;
 
 \ Тело локального слова: токены до ) компилируются как фрагмент стека.
 : V-LW-BODY ( -- )
@@ -3019,7 +3173,7 @@ VARIABLE V-P2HERE
   1 V-INBODY !
   0 V-FRAME ! 0 V-BTOK ! 0 V-LMTN ! 0 V-TLEN ! 0 V-TDONE ! 0 V-E2 ! 0 V-E3 ! 0 V-ACC ! 0 V-LJ ! 0 V-LI ! 0 V-ACFL ! 0 V-ACS ! 0 V-ACL ! 0 V-LASTMUL ! 0 V-TREG ! 0 V-TS ! -1 V-CURSLOT ! 0 V-VSN ! 0 V-EAXA !
   V-MIX @ IF 1 V-FRAME ! THEN
-  0 V-LNC ! 0 V-LDEPTH ! 0 V-BRC ! 0 V-RSTK ! 0 V-CALLK ! 0 V-RSN ! 0 V-RSN2 ! 0 V-RUSE ! V-NARG @ 0 > IF 1 V-PURE ! ELSE 0 V-PURE ! THEN
+  0 V-LNC ! 0 V-LDEPTH ! 0 V-BRC ! 0 V-RSTK ! 0 V-CALLK ! 0 V-RSN ! 0 V-RSN2 ! 0 V-RUSE ! 0 V-KN ! V-NARG @ 0 > IF 1 V-PURE ! ELSE 0 V-PURE ! THEN
   V-AA @ 0 > IF 1 V-FRAME ! 0 V-PURE ! THEN
   ['] V-RUN DUP ABS 0 <# #S ROT SIGN #> V-TSAVE
   S" EXECUTE" V-TSAVE
