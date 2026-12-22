@@ -1,0 +1,51 @@
+: GD-NO-RUN ;
+S" G:\spf430-min\lib\ext\gui-designer.f" INCLUDED
+VARIABLE CT-OK 1 CT-OK !
+: CT-CHK ( f -- ) 0= IF 0 CT-OK ! THEN ;
+GD-INIT
+
+\ ---- версия 1: 8 полей на компонент, свойства по умолчанию
+S" G:\spf430-min\gd-ref\compat-v1.gd" GD-LOAD-GD CT-CHK
+GD-COUNT @ 2 = CT-CHK
+GD-TITLE@ S" V1 форма" GD-EQ? CT-CHK
+GD-WW @ 400 = CT-CHK
+GD-WH @ 300 = CT-CHK
+0 GD-TYPE 2 = CT-CHK
+0 GD-TEXT@ S" OK" GD-EQ? CT-CHK
+0 GD-NAME@ S" b1" GD-EQ? CT-CHK
+0 GD-X 20 = 0 GD-Y 30 = AND 0 GD-W 100 = AND 0 GD-H 30 = AND CT-CHK
+0 GD-HANDLER@ S" on-quit" GD-EQ? CT-CHK
+0 GD-GROUP@ S" G" GD-EQ? CT-CHK
+0 GD-MIN@ 0 = 0 GD-MAX@ 100 = AND 0 GD-ORIENT@ 0 = AND 0 GD-CHECKED@ 0 = AND 0 GD-VALUE@ 0 = AND CT-CHK
+0 GD-ITEMS@ NIP 0= CT-CHK
+1 GD-TYPE 0 = CT-CHK
+1 GD-TEXT@ S" Привет" GD-EQ? CT-CHK
+1 GD-NAME@ S" t1" GD-EQ? CT-CHK
+1 GD-HANDLER@ NIP 0= CT-CHK
+
+\ ---- версия 2: полные свойства типа
+S" G:\spf430-min\gd-ref\compat-v2.gd" GD-LOAD-GD CT-CHK
+GD-COUNT @ 3 = CT-CHK
+GD-TITLE@ S" V2 форма" GD-EQ? CT-CHK
+GD-WW @ 480 = CT-CHK
+GD-WH @ 300 = CT-CHK
+0 GD-TYPE 4 = CT-CHK
+0 GD-TEXT@ S" Вариант" GD-EQ? CT-CHK
+0 GD-HANDLER@ S" on-r" GD-EQ? CT-CHK
+0 GD-GROUP@ S" -" GD-EQ? CT-CHK
+0 GD-CHECKED@ 1 = CT-CHK
+1 GD-TYPE 5 = CT-CHK
+1 GD-HANDLER@ S" on-s" GD-EQ? CT-CHK
+1 GD-MIN@ 10 = CT-CHK
+1 GD-MAX@ 50 = CT-CHK
+1 GD-ORIENT@ 1 = CT-CHK
+1 GD-VALUE@ 30 = CT-CHK
+2 GD-TYPE 7 = CT-CHK
+2 GD-HANDLER@ S" on-l" GD-EQ? CT-CHK
+2 GD-ITEMS@ S" Один;Два" GD-EQ? CT-CHK
+
+: CT-REPORT ( -- )
+  CT-OK @ IF ." COMPAT_OK" CR ELSE ." COMPAT_FAIL" CR THEN
+  ." COMPAT_DONE" CR ;
+CT-REPORT
+BYE

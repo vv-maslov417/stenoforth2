@@ -1,0 +1,10 @@
+# Сгенерированные артефакты тестов дизайнера и временные файлы
+/designer-selftest-*
+/gd-preview.f
+/gd-preview.tick
+/gd-*.out
+/gd-*.log
+/gd-*.err
+/lib/ext/form*.f
+*.utf8-backup-*
+*.bak-*

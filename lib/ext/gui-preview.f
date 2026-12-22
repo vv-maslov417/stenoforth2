@@ -1,0 +1,114 @@
+\ Живой предпросмотр формы для GUI-дизайнера (spf430.exe lib\ext\gui-preview.f)
+REQUIRE WINDOW gui-kit.f
+
+W32 GetModuleFileNameW KERNEL32.DLL
+W32 MoveWindow        USER32.DLL
+W32 SetTimer          USER32.DLL
+W32 KillTimer         USER32.DLL
+W32 DestroyMenu       USER32.DLL
+W32 DestroyAcceleratorTable USER32.DLL
+W32 InvalidateRect    USER32.DLL
+
+CREATE HWBUF  540 ALLOT
+CREATE HDIR   300 ALLOT
+VARIABLE HDIRL
+CREATE HFILE  360 ALLOT
+CREATE HTICKBUF 4 ALLOT
+VARIABLE HOT-HWND 0 HOT-HWND !
+VARIABLE HOT-TICK 0 HOT-TICK !
+VARIABLE HOT-TIMER 0 HOT-TIMER !
+
+: H-INITDIR { \ n a u k }
+  540 HWBUF 0 GetModuleFileNameW TO n
+  n 0= IF 46 HDIR C! 92 HDIR 1+ C! 0 HDIR 2 + C! 2 HDIRL ! EXIT THEN
+  HWBUF n W>TEXT TO u TO a
+  0 TO k
+  u 0 ?DO a I + C@ 92 = IF I 1+ TO k THEN LOOP
+  k 0= IF 46 HDIR C! 92 HDIR 1+ C! 0 HDIR 2 + C! 2 HDIRL ! EXIT THEN
+  a HDIR k CMOVE
+  0 HDIR k + C!
+  k HDIRL !
+;
+
+: H-MAKEPATH { a u \ n }
+  HDIR HFILE HDIRL @ CMOVE
+  a HFILE HDIRL @ + u CMOVE
+  HFILE HDIRL @ + TO n
+  0 n u + C!
+  HFILE HDIRL @ u +
+;
+
+: H-READ-TICK { \ fh }
+  S" gd-preview.tick" H-MAKEPATH R/O OPEN-FILE IF DROP 0 EXIT THEN TO fh
+  HTICKBUF 4 fh READ-FILE DROP DROP
+  fh CLOSE-FILE DROP
+  HTICKBUF @
+;
+
+' WINDOW CONSTANT ORIG-WINDOW-XT
+
+: HOT-WINDOW-FIRST ( a u -- )
+  ORIG-WINDOW-XT EXECUTE
+  FORM @ HOT-HWND !
+;
+
+: HOT-WINDOW-RELOAD { ta tu \ w h lx ty }
+  TOKEN 2DROP
+  >NUM TO w
+  >NUM TO h
+  ta tu HOT-HWND @ TEXT!
+  RECTB HOT-HWND @ GetWindowRect DROP
+  RECTB 0 + @ TO lx
+  RECTB 4 + @ TO ty
+  TRUE h w ty lx HOT-HWND @ MoveWindow DROP
+  HOT-HWND @ DUP FORM ! PARENT !
+;
+
+: WINDOW ( a u -- )
+  HOT-HWND @ 0= IF HOT-WINDOW-FIRST ELSE HOT-WINDOW-RELOAD THEN ;
+
+: HOT-DESTROY-CHILDREN { \ ch nx }
+  GW_CHILD HOT-HWND @ GetWindow TO ch
+  BEGIN ch 0<> WHILE
+    GW_HWNDNEXT ch GetWindow TO nx
+    ch DestroyWindow DROP
+    nx TO ch
+  REPEAT
+;
+
+: HOT-RESET ( -- )
+  HOT-DESTROY-CHILDREN
+  MBAR @ IF 0 HOT-HWND @ SetMenu DROP MBAR @ DestroyMenu DROP 0 MBAR ! THEN
+  HACCEL @ IF HACCEL @ DestroyAcceleratorTable DROP 0 HACCEL ! THEN
+  0 NACC ! 0 MDEPTH ! 0 CUR-MENU ! 0 PNDX ! 0 PNDY !
+  0 HCOUNT ! 101 NEXT-ID !
+  KINDS 4096 ERASE
+  EVENT-CLEAR
+  HOT-HWND @ DUP FORM ! PARENT !
+;
+
+: HOT-RELOAD ( -- )
+  HOT-RESET
+  S" gd-preview.f" H-MAKEPATH INCLUDED
+  TRUE 0 HOT-HWND @ InvalidateRect DROP
+  HOT-HWND @ UpdateWindow DROP
+;
+
+: HOT-LOOP ( -- )
+  BEGIN
+    PUMP 0= IF EXIT THEN
+    H-READ-TICK DUP HOT-TICK @ <> IF
+      HOT-TICK ! ['] HOT-RELOAD CATCH DROP
+    ELSE DROP THEN
+  AGAIN
+;
+
+H-INITDIR
+S" gd-preview.f" H-MAKEPATH INCLUDED
+HIDE-CONSOLE
+SW_SHOW HOT-HWND @ ShowWindow DROP
+HOT-HWND @ UpdateWindow DROP
+0 300 1 HOT-HWND @ SetTimer HOT-TIMER !
+H-READ-TICK HOT-TICK !
+HOT-LOOP
+BYE
